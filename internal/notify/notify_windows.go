@@ -3,26 +3,131 @@
 package notify
 
 import (
-	"context"
-	"encoding/base64"
 	"fmt"
-	"net/url"
-	"os/exec"
-	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
-	"time"
 	"unicode/utf16"
+	"unsafe"
 
-	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows"
 )
 
 const (
-	appUserModelID      = "LanDrop.App"
-	createNoWindowFlags = 0x08000000
+	wmApp            = 0x8000
+	wmNotifyCallback = wmApp + 1
+	wmShowToast      = wmApp + 2
+	wmDestroy        = 0x0002
+
+	nimAdd    = 0x00000000
+	nimDelete = 0x00000002
+
+	nifMessage = 0x00000001
+	nifIcon    = 0x00000002
+	nifTip     = 0x00000004
+	nifInfo    = 0x00000010
+
+	niifInfo = 0x00000001
+
+	ninBalloonHide      = 0x0403
+	ninBalloonTimeout   = 0x0404
+	ninBalloonUserClick = 0x0405
+
+	idiApplication = 32512
+	swShowNormal   = 1
+	notifyIconID   = 1
 )
 
-// WindowsNotifier displays native Windows toast notifications via WinRT PowerShell.
+var (
+	user32                = windows.NewLazySystemDLL("user32.dll")
+	shell32               = windows.NewLazySystemDLL("shell32.dll")
+	kernel32              = windows.NewLazySystemDLL("kernel32.dll")
+	procRegisterClassExW  = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW   = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW    = user32.NewProc("DefWindowProcW")
+	procGetMessageW       = user32.NewProc("GetMessageW")
+	procTranslateMessage  = user32.NewProc("TranslateMessage")
+	procDispatchMessageW  = user32.NewProc("DispatchMessageW")
+	procPostMessageW      = user32.NewProc("PostMessageW")
+	procLoadIconW         = user32.NewProc("LoadIconW")
+	procShellNotifyIconW  = shell32.NewProc("Shell_NotifyIconW")
+	procShellExecuteW     = shell32.NewProc("ShellExecuteW")
+	procGetModuleHandleW  = kernel32.NewProc("GetModuleHandleW")
+)
+
+type wndClassExW struct {
+	cbSize        uint32
+	style         uint32
+	lpfnWndProc   uintptr
+	cbClsExtra    int32
+	cbWndExtra    int32
+	hInstance     uintptr
+	hIcon         uintptr
+	hCursor       uintptr
+	hbrBackground uintptr
+	lpszMenuName  *uint16
+	lpszClassName *uint16
+	hIconSm       uintptr
+}
+
+type point struct {
+	x int32
+	y int32
+}
+
+type msg struct {
+	hwnd    uintptr
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	pt      point
+}
+
+// notifyIconDataW matches the exact 64-bit Windows NOTIFYICONDATAW (V4) layout.
+type notifyIconDataW struct {
+	cbSize           uint32
+	hWnd             uintptr
+	uID              uint32
+	uFlags           uint32
+	uCallbackMessage uint32
+	hIcon            uintptr
+	szTip            [128]uint16
+	dwState          uint32
+	dwStateMask      uint32
+	szInfo           [256]uint16
+	uVersion         uint32
+	szInfoTitle      [64]uint16
+	dwInfoFlags      uint32
+	guidItem         windows.GUID
+	hBalloonIcon     uintptr
+}
+
+type pendingToast struct {
+	title        string
+	message      string
+	launchTarget string
+}
+
+var (
+	notifyOnce  sync.Once
+	readyOnce   sync.Once
+	notifyReady = make(chan struct{})
+	notifyHwnd  uintptr
+	notifyIcon  uintptr
+	toastMu     sync.Mutex
+	nextToast   *pendingToast
+	activeToast *pendingToast
+)
+
+func signalNotifyReady() {
+	readyOnce.Do(func() {
+		close(notifyReady)
+	})
+}
+
+// WindowsNotifier displays native Windows notifications via Shell_NotifyIconW (NIF_INFO) with zero subprocesses.
 type WindowsNotifier struct{}
 
 // New returns a new Windows toast notifier.
@@ -30,17 +135,8 @@ func New() *WindowsNotifier {
 	return &WindowsNotifier{}
 }
 
-// EnsureAUMID registers the per-user AppUserModelID so Windows displays LanDrop toasts cleanly.
+// EnsureAUMID is retained for compatibility; native Shell_NotifyIconW notifications need no registry setup.
 func EnsureAUMID() error {
-	keyPath := `Software\Classes\AppUserModelId\` + appUserModelID
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, keyPath, registry.SET_VALUE)
-	if err != nil {
-		return fmt.Errorf("register AUMID: %w", err)
-	}
-	defer k.Close()
-	if err := k.SetStringValue("DisplayName", "LanDrop"); err != nil {
-		return fmt.Errorf("set AUMID DisplayName: %w", err)
-	}
 	return nil
 }
 
@@ -49,28 +145,27 @@ func (n *WindowsNotifier) NotifyFileReceived(names []string, openTarget string) 
 	if len(names) == 0 {
 		return
 	}
-	var msg string
+	var message string
 	if len(names) == 1 {
-		msg = fmt.Sprintf("Saved %s", names[0])
+		message = fmt.Sprintf("Saved %s", names[0])
 	} else {
-		msg = fmt.Sprintf("Saved %d files (%s, ...)", len(names), names[0])
+		message = fmt.Sprintf("Saved %d files (%s, ...)", len(names), names[0])
 	}
-	launchURI := toLaunchURI(openTarget)
-	ShowToast("LanDrop — File Received", msg, launchURI)
+	ShowToast("LanDrop — File Received", message, strings.TrimSpace(openTarget))
 }
 
 // NotifyClipboardUpdated displays a toast notification when clipboard text is received.
 func (n *WindowsNotifier) NotifyClipboardUpdated(preview, launchURL string) {
-	msg := strings.TrimSpace(preview)
-	msg = strings.ReplaceAll(msg, "\r\n", " ")
-	msg = strings.ReplaceAll(msg, "\n", " ")
-	if len([]rune(msg)) > 120 {
-		msg = string([]rune(msg)[:117]) + "..."
+	message := strings.TrimSpace(preview)
+	message = strings.ReplaceAll(message, "\r\n", " ")
+	message = strings.ReplaceAll(message, "\n", " ")
+	if len([]rune(message)) > 120 {
+		message = string([]rune(message)[:117]) + "..."
 	}
-	if msg == "" {
-		msg = "Clipboard updated from iPhone"
+	if message == "" {
+		message = "Clipboard updated from iPhone"
 	}
-	ShowToast("LanDrop — Clipboard Updated", msg, launchURL)
+	ShowToast("LanDrop — Clipboard Updated", message, strings.TrimSpace(launchURL))
 }
 
 // NotifyFilesQueued displays a toast notification when files are queued for iPhone.
@@ -78,111 +173,184 @@ func (n *WindowsNotifier) NotifyFilesQueued(count int, firstName string) {
 	if count <= 0 {
 		return
 	}
-	var msg string
+	var message string
 	if count == 1 {
-		msg = fmt.Sprintf("Ready for iPhone: %s", firstName)
+		message = fmt.Sprintf("Ready for iPhone: %s", firstName)
 	} else {
-		msg = fmt.Sprintf("Ready for iPhone: %d files (%s, ...)", count, firstName)
+		message = fmt.Sprintf("Ready for iPhone: %d files (%s, ...)", count, firstName)
 	}
-	ShowToast("LanDrop — Queued for iPhone", msg, "")
+	ShowToast("LanDrop — Queued for iPhone", message, "")
 }
 
-// ShowToast displays a native Windows toast notification asynchronously.
-func ShowToast(title, message, launchURI string) {
-	go func() {
-		xmlTitle := escapeXML(title)
-		xmlMsg := escapeXML(message)
-		launchAttr := ""
-		if strings.TrimSpace(launchURI) != "" {
-			launchAttr = fmt.Sprintf(` activationType="protocol" launch="%s"`, escapeXML(launchURI))
-		}
-
-		toastXML := fmt.Sprintf(
-			`<toast%s><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text></binding></visual></toast>`,
-			launchAttr, xmlTitle, xmlMsg,
-		)
-
-		script := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
-[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
-$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml(@'
-%s
-'@)
-$toast = New-Object Windows.UI.Notifications.ToastNotification $xml
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('%s').Show($toast)`,
-			toastXML, appUserModelID,
-		)
-
-		encoded := encodePowerShellUTF16Base64(script)
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
-		cmd := exec.CommandContext(ctx, "powershell.exe",
-			"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded,
-		)
-		cmd.SysProcAttr = &syscall.SysProcAttr{
-			HideWindow:    true,
-			CreationFlags: createNoWindowFlags,
-		}
-		_ = cmd.Run()
-	}()
+// ShowToast displays a native Windows notification asynchronously using Shell_NotifyIconW.
+func ShowToast(title, message, launchTarget string) {
+	ensureNotifyWindow()
+	if notifyHwnd == 0 {
+		return
+	}
+	toastMu.Lock()
+	nextToast = &pendingToast{
+		title:        title,
+		message:      message,
+		launchTarget: strings.TrimSpace(launchTarget),
+	}
+	toastMu.Unlock()
+	_, _, _ = procPostMessageW.Call(notifyHwnd, wmShowToast, 0, 0)
 }
 
-// PathToFileURI converts a Windows filesystem path to a percent-encoded file:/// URI.
-func PathToFileURI(p string) string {
-	if strings.TrimSpace(p) == "" {
-		return ""
-	}
-	abs, err := filepath.Abs(p)
+func ensureNotifyWindow() {
+	notifyOnce.Do(func() {
+		go runNotifyLoop()
+		<-notifyReady
+	})
+}
+
+func runNotifyLoop() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer signalNotifyReady()
+
+	hInst, _, _ := procGetModuleHandleW.Call(0)
+	className, err := windows.UTF16PtrFromString("LanDropNotifyWndClass")
 	if err != nil {
-		abs = p
+		return
 	}
-	slash := filepath.ToSlash(abs)
-	parts := strings.Split(slash, "/")
-	for i, part := range parts {
-		if i == 0 && len(part) == 2 && part[1] == ':' {
-			// Keep drive letter like "C:" unescaped.
-			continue
-		}
-		parts[i] = url.PathEscape(part)
-	}
-	joined := strings.Join(parts, "/")
-	if !strings.HasPrefix(joined, "/") {
-		joined = "/" + joined
-	}
-	return "file://" + joined
-}
+	wndTitle, _ := windows.UTF16PtrFromString("LanDropNotify")
+	hIcon, _, _ := procLoadIconW.Call(0, uintptr(idiApplication))
+	notifyIcon = hIcon
 
-func toLaunchURI(target string) string {
-	t := strings.TrimSpace(target)
-	if t == "" {
-		return ""
+	wc := wndClassExW{
+		cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
+		lpfnWndProc:   syscall.NewCallback(notifyWndProc),
+		hInstance:     hInst,
+		lpszClassName: className,
 	}
-	lower := strings.ToLower(t)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "file://") {
-		return t
-	}
-	return PathToFileURI(t)
-}
+	_, _, _ = procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
-func escapeXML(s string) string {
-	r := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-		`"`, "&quot;",
-		"'", "&apos;",
+	hwnd, _, _ := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(className)),
+		uintptr(unsafe.Pointer(wndTitle)),
+		0,
+		0, 0, 0, 0,
+		0, 0, hInst, 0,
 	)
-	return r.Replace(s)
+	notifyHwnd = hwnd
+	if hwnd == 0 {
+		return
+	}
+
+	// Signal ready before entering message loop.
+	signalNotifyReady()
+
+	var m msg
+	for {
+		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(ret) <= 0 {
+			break
+		}
+		_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+	}
 }
 
-func encodePowerShellUTF16Base64(script string) string {
-	u16 := utf16.Encode([]rune(script))
-	buf := make([]byte, len(u16)*2)
-	for i, v := range u16 {
-		buf[i*2] = byte(v)
-		buf[i*2+1] = byte(v >> 8)
+func notifyWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr {
+	switch uMsg {
+	case wmShowToast:
+		toastMu.Lock()
+		pt := nextToast
+		nextToast = nil
+		activeToast = pt
+		toastMu.Unlock()
+		if pt != nil {
+			showBalloon(hwnd, pt.title, pt.message)
+		}
+		return 0
+	case wmNotifyCallback:
+		event := uint32(lParam & 0xFFFF)
+		switch event {
+		case ninBalloonUserClick:
+			toastMu.Lock()
+			var target string
+			if activeToast != nil {
+				target = activeToast.launchTarget
+				activeToast = nil
+			}
+			toastMu.Unlock()
+			deleteBalloonIcon(hwnd)
+			if target != "" {
+				go openTarget(target)
+			}
+		case ninBalloonTimeout, ninBalloonHide:
+			toastMu.Lock()
+			activeToast = nil
+			toastMu.Unlock()
+			deleteBalloonIcon(hwnd)
+		}
+		return 0
+	case wmDestroy:
+		deleteBalloonIcon(hwnd)
+		return 0
 	}
-	return base64.StdEncoding.EncodeToString(buf)
+	ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(uMsg), wParam, lParam)
+	return ret
+}
+
+func showBalloon(hwnd uintptr, title, message string) {
+	deleteBalloonIcon(hwnd)
+
+	nid := notifyIconDataW{
+		cbSize:           uint32(unsafe.Sizeof(notifyIconDataW{})),
+		hWnd:             hwnd,
+		uID:              notifyIconID,
+		uFlags:           nifMessage | nifIcon | nifTip | nifInfo,
+		uCallbackMessage: wmNotifyCallback,
+		hIcon:            notifyIcon,
+		dwInfoFlags:      niifInfo,
+	}
+	copyUTF16(nid.szTip[:], "LanDrop")
+	copyUTF16(nid.szInfoTitle[:], title)
+	copyUTF16(nid.szInfo[:], message)
+
+	_, _, _ = procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
+}
+
+func deleteBalloonIcon(hwnd uintptr) {
+	nid := notifyIconDataW{
+		cbSize: uint32(unsafe.Sizeof(notifyIconDataW{})),
+		hWnd:   hwnd,
+		uID:    notifyIconID,
+	}
+	_, _, _ = procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&nid)))
+}
+
+func copyUTF16(dst []uint16, s string) {
+	if len(dst) == 0 {
+		return
+	}
+	encoded := utf16.Encode([]rune(s))
+	if len(encoded) >= len(dst) {
+		encoded = encoded[:len(dst)-1]
+	}
+	copy(dst, encoded)
+	dst[len(encoded)] = 0
+}
+
+func openTarget(target string) {
+	verb, err := windows.UTF16PtrFromString("open")
+	if err != nil {
+		return
+	}
+	filePtr, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return
+	}
+	_, _, _ = procShellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verb)),
+		uintptr(unsafe.Pointer(filePtr)),
+		0,
+		0,
+		swShowNormal,
+	)
 }

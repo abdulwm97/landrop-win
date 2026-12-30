@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,10 +25,13 @@ import (
 var version = "dev"
 
 type cliOptions struct {
-	configPath  string
-	sendPaths   []string
-	noBrowser   bool
-	showVersion bool
+	configPath    string
+	sendPaths     []string
+	noBrowser     bool
+	showVersion   bool
+	applyFirewall bool
+	port          int
+	switchPrivate bool
 }
 
 func parseArgs(args []string) cliOptions {
@@ -39,6 +43,19 @@ func parseArgs(args []string) cliOptions {
 			opts.showVersion = true
 		case arg == "--no-browser":
 			opts.noBrowser = true
+		case arg == "--apply-firewall":
+			opts.applyFirewall = true
+		case arg == "--switch-private":
+			opts.switchPrivate = true
+		case arg == "--port" && i+1 < len(args):
+			i++
+			if p, err := strconv.Atoi(args[i]); err == nil {
+				opts.port = p
+			}
+		case strings.HasPrefix(arg, "--port="):
+			if p, err := strconv.Atoi(strings.TrimPrefix(arg, "--port=")); err == nil {
+				opts.port = p
+			}
 		case arg == "--config" && i+1 < len(args):
 			i++
 			opts.configPath = args[i]
@@ -69,6 +86,23 @@ func main() {
 	opts := parseArgs(os.Args[1:])
 	if opts.showVersion {
 		fmt.Printf("landrop %s\n", version)
+		return
+	}
+
+	if opts.applyFirewall {
+		port := opts.port
+		if port < 1 || port > 65535 {
+			port = config.DefaultPort
+			if cfgPath, err := config.ResolveConfigPath(opts.configPath); err == nil {
+				if cfg, _, err := config.LoadOrCreate(cfgPath); err == nil {
+					port = cfg.Port
+				}
+			}
+		}
+		if err := winutil.ApplyFirewallLocal(port, opts.switchPrivate); err != nil {
+			fmt.Fprintln(os.Stderr, "LanDrop:", err)
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -268,14 +302,14 @@ func (w windowsSystemControl) OpenNetworkSettings() error {
 }
 
 func (w windowsSystemControl) IsSendToInstalled() bool {
-	return winutil.IsSendToInstalled()
+	return winutil.IsExplorerIntegrationInstalled()
 }
 
 func (w windowsSystemControl) SetSendTo(enabled bool) error {
 	if enabled {
-		return winutil.InstallSendTo(w.exePath)
+		return winutil.InstallExplorerIntegration(w.exePath)
 	}
-	return winutil.RemoveSendTo()
+	return winutil.RemoveExplorerIntegration()
 }
 
 func (w windowsSystemControl) IsAutoStartEnabled() bool {

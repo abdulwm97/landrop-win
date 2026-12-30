@@ -120,6 +120,13 @@ func TestLoadOrCreateStripsUTF8BOM(t *testing.T) {
 	}
 }
 
+func TestDefaultReceiveDirIsDownloads(t *testing.T) {
+	dir := DefaultReceiveDir()
+	if filepath.Base(dir) != "Downloads" {
+		t.Fatalf("expected DefaultReceiveDir to end in Downloads, got %q", dir)
+	}
+}
+
 func TestResolveConfigPathCustom(t *testing.T) {
 	dir := t.TempDir()
 	custom := filepath.Join(dir, "custom.json")

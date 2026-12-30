@@ -15,7 +15,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 
 	qrcode "github.com/skip2/go-qrcode"
 
@@ -72,6 +74,7 @@ type Options struct {
 
 // Server serves LanDrop's API, Web Inbox, and localhost-only pairing UI.
 type Server struct {
+	cfgMu      sync.RWMutex
 	cfg        *config.Config
 	configPath string
 	tokenHash  [32]byte
@@ -126,6 +129,9 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("POST /api/internal/open-receive-dir", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleOpenReceiveDir))))
 	s.mux.Handle("POST /api/internal/send-to", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalSendTo))))
 	s.mux.Handle("POST /api/internal/autostart", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalAutoStart))))
+	s.mux.Handle("POST /api/internal/ntfy", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfy))))
+	s.mux.Handle("POST /api/internal/ntfy-test", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfyTest))))
+	s.mux.Handle("GET /api/internal/ntfy-qr", s.requireLocalhost(http.HandlerFunc(s.handleInternalNtfyQR)))
 
 	// Authenticated LAN endpoints.
 	s.mux.Handle("GET /inbox", s.requireAuth(http.HandlerFunc(s.handleInbox)))
@@ -150,6 +156,12 @@ func (s *Server) QueueFiles(paths []string) ([]queue.Item, []string) {
 	baseURL := fmt.Sprintf("http://%s:%d", lanIP, s.cfg.Port)
 	inboxURL := fmt.Sprintf("%s/inbox?token=%s", baseURL, url.QueryEscape(s.cfg.Token))
 
+	s.cfgMu.RLock()
+	ntfyServer := s.cfg.NtfyServer
+	ntfyTopic := strings.TrimSpace(s.cfg.NtfyTopic)
+	ntfyToken := s.cfg.NtfyToken
+	s.cfgMu.RUnlock()
+
 	for _, p := range paths {
 		cleaned := strings.TrimSpace(p)
 		if cleaned == "" {
@@ -162,14 +174,14 @@ func (s *Server) QueueFiles(paths []string) ([]queue.Item, []string) {
 		}
 		queued = append(queued, item)
 
-		if s.pusher != nil && strings.TrimSpace(s.cfg.NtfyTopic) != "" {
+		if s.pusher != nil && ntfyTopic != "" {
 			dlURL := fmt.Sprintf("%s/api/download/%s?token=%s", baseURL, item.ID, url.QueryEscape(s.cfg.Token))
 			it := item
 			go func() {
 				_ = s.pusher.SendFilePush(
-					s.cfg.NtfyServer,
-					s.cfg.NtfyTopic,
-					s.cfg.NtfyToken,
+					ntfyServer,
+					ntfyTopic,
+					ntfyToken,
 					it.Name,
 					it.Size,
 					dlURL,
@@ -561,6 +573,11 @@ func (s *Server) handleSetupState(w http.ResponseWriter, r *http.Request) {
 		sendTo = s.sys.IsSendToInstalled()
 		autoStart = s.sys.IsAutoStartEnabled()
 	}
+	s.cfgMu.RLock()
+	ntfyTopic := s.cfg.NtfyTopic
+	ntfyServer := s.cfg.NtfyServer
+	s.cfgMu.RUnlock()
+
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":             "ok",
@@ -570,6 +587,8 @@ func (s *Server) handleSetupState(w http.ResponseWriter, r *http.Request) {
 		"network_category":   fw.NetworkCategory,
 		"send_to_installed":  sendTo,
 		"auto_start_enabled": autoStart,
+		"ntfy_topic":         ntfyTopic,
+		"ntfy_server":        ntfyServer,
 	})
 }
 
@@ -666,6 +685,108 @@ func (s *Server) handleInternalAutoStart(w http.ResponseWriter, r *http.Request)
 		"status":             "ok",
 		"auto_start_enabled": s.sys.IsAutoStartEnabled(),
 	})
+}
+
+var ntfyTopicPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+func (s *Server) handleInternalNtfy(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		NtfyTopic  string `json:"ntfy_topic"`
+		NtfyServer string `json:"ntfy_server"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	topic := strings.TrimSpace(req.NtfyTopic)
+	if topic != "" && !ntfyTopicPattern.MatchString(topic) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "topic may only contain letters, numbers, hyphens, and underscores (max 64 chars)"})
+		return
+	}
+	serverURL := strings.TrimRight(strings.TrimSpace(req.NtfyServer), "/")
+	if serverURL == "" {
+		serverURL = config.DefaultNtfyServer
+	}
+	u, err := url.Parse(serverURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ntfy server must be a valid http:// or https:// URL"})
+		return
+	}
+
+	s.cfgMu.Lock()
+	s.cfg.NtfyTopic = topic
+	s.cfg.NtfyServer = serverURL
+	cfgSnapshot := *s.cfg
+	s.cfgMu.Unlock()
+
+	if s.configPath != "" {
+		if err := config.Save(s.configPath, &cfgSnapshot); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save config: " + err.Error()})
+			return
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":      "ok",
+		"ntfy_topic":  topic,
+		"ntfy_server": serverURL,
+	})
+}
+
+func (s *Server) handleInternalNtfyTest(w http.ResponseWriter, r *http.Request) {
+	if s.pusher == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "push client unavailable"})
+		return
+	}
+	s.cfgMu.RLock()
+	serverURL := s.cfg.NtfyServer
+	topic := strings.TrimSpace(s.cfg.NtfyTopic)
+	token := s.cfg.NtfyToken
+	s.cfgMu.RUnlock()
+
+	if topic == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "set and save a topic name first"})
+		return
+	}
+
+	lanIP := s.lanIPFunc()
+	inboxURL := fmt.Sprintf("http://%s:%d/inbox?token=%s", lanIP, s.cfg.Port, url.QueryEscape(s.cfg.Token))
+	msg := "LanDrop push notifications are working! Right-click any file on Windows to send it straight to your iPhone."
+	if err := s.pusher.SendClipboardPush(serverURL, topic, token, msg, inboxURL); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleInternalNtfyQR(w http.ResponseWriter, r *http.Request) {
+	s.cfgMu.RLock()
+	serverURL := strings.TrimSpace(s.cfg.NtfyServer)
+	topic := strings.TrimSpace(s.cfg.NtfyTopic)
+	s.cfgMu.RUnlock()
+
+	if topic == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "ntfy topic not configured"})
+		return
+	}
+
+	host := "ntfy.sh"
+	if serverURL != "" {
+		if u, err := url.Parse(serverURL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+	}
+	deepLink := fmt.Sprintf("ntfy://%s/%s", host, url.PathEscape(topic))
+	qrPNG, err := qrcode.Encode(deepLink, qrcode.Medium, 180)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate QR code"})
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(qrPNG)
 }
 
 func urlIfHTTP(s string) string {

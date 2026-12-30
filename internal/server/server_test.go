@@ -87,6 +87,25 @@ func (f *fakeSystemControl) OpenReceiveDir(dir string) error {
 	return nil
 }
 
+type fakePusher struct {
+	fileCalls int
+	clipCalls int
+	lastTopic string
+	lastText  string
+}
+
+func (p *fakePusher) SendFilePush(_, topic, _, _ string, _ int64, _, _ string) error {
+	p.fileCalls++
+	p.lastTopic = topic
+	return nil
+}
+func (p *fakePusher) SendClipboardPush(_, topic, _, text, _ string) error {
+	p.clipCalls++
+	p.lastTopic = topic
+	p.lastText = text
+	return nil
+}
+
 func newTestServer(t *testing.T) (*Server, *config.Config, *memClipboard, *fakeNotifier, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -604,5 +623,101 @@ func TestSetupStateAndControlEndpoints(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK || !sys.autoStart {
 		t.Fatalf("autostart failed: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestNtfySetupAndTestEndpoints(t *testing.T) {
+	srv, _, _, _, _ := newTestServer(t)
+	pusher := &fakePusher{}
+	srv.pusher = pusher
+	h := srv.Handler()
+
+	// Test push and QR before topic is configured -> 400 / 404.
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/ntfy-test", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when ntfy topic empty, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/internal/ntfy-qr", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for ntfy-qr when topic empty, got %d", rr.Code)
+	}
+
+	// Missing CSRF header -> 403.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/ntfy", strings.NewReader(`{"ntfy_topic":"landrop-abc123"}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without CSRF header, got %d", rr.Code)
+	}
+
+	// Invalid topic characters -> 400.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/ntfy", strings.NewReader(`{"ntfy_topic":"bad topic/name"}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid topic chars, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Valid topic save -> 200 and persisted.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/ntfy", strings.NewReader(`{"ntfy_topic":"landrop-abc123"}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"ntfy_topic":"landrop-abc123"`) {
+		t.Fatalf("save ntfy failed: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Setup-state reflects saved topic.
+	req = httptest.NewRequest(http.MethodGet, "/api/internal/setup-state", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"ntfy_topic":"landrop-abc123"`) {
+		t.Fatalf("setup-state missing saved topic: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Test notification now succeeds.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/ntfy-test", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || pusher.clipCalls != 1 || pusher.lastTopic != "landrop-abc123" {
+		t.Fatalf("ntfy-test failed: %d calls=%d topic=%q %s", rr.Code, pusher.clipCalls, pusher.lastTopic, rr.Body.String())
+	}
+
+	// QR endpoint now returns a valid PNG image.
+	req = httptest.NewRequest(http.MethodGet, "/api/internal/ntfy-qr", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("ntfy-qr failed: %d %s", rr.Code, rr.Body.String())
+	}
+	if ct := rr.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("expected image/png Content-Type, got %q", ct)
+	}
+	if !bytes.HasPrefix(rr.Body.Bytes(), []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatalf("expected PNG magic bytes from ntfy-qr")
 	}
 }

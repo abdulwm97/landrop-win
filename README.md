@@ -8,9 +8,9 @@ LanDrop compiles to a single standalone Windows `.exe` with zero runtime depende
 
 ## Features & Architecture
 
-- **iPhone → PC:** Pinned iOS Share Sheet Shortcut (`POST /api/upload`) streams files/videos directly to disk in `Downloads\LanDrop` (safe filename sanitization + collision auto-incrementing) or copies plain text/URLs straight to the Windows clipboard with a native toast notification.
-- **PC → iPhone:** Right-click any file(s) in Explorer → **Send to → LanDrop (iPhone)** (or run `landrop.exe --send "path"`). Files are staged by reference (zero copying of huge files) with 24-hour expiring IDs and served to:
-  - A dark-mode, mobile-first **Web Inbox** (`GET /inbox`) with PWA Home Screen support.
+- **iPhone → PC:** Pinned iOS Share Sheet Shortcut (`POST /api/upload`) streams files/videos directly to disk in `Downloads` (safe filename sanitization + collision auto-incrementing) or copies plain text/URLs straight to the Windows clipboard with a native toast notification.
+- **PC → iPhone:** Right-click any file in Explorer → **Send to iPhone (LanDrop)** (*Shift+Right-click* on Windows 11), **Send to → LanDrop (iPhone)**, or run `landrop.exe --send "path"`. Files are staged by reference (zero copying of huge files) with 24-hour expiring IDs and served to:
+  - A dark-mode, mobile-first **Web Inbox** (`GET /inbox`) with PWA Home Screen support and **live auto-refreshing PC clipboard** (every 2 seconds, no manual pushing required).
   - A companion **Receive from PC** iOS Shortcut (`GET /api/outbound` + `GET /api/download/{id}`).
   - Optional **`ntfy`** push notifications with a one-tap download URL.
 - **Bidirectional Clipboard Sync:** `GET /api/clipboard` and `POST /api/clipboard`, plus one-tap copy in the Mobile Inbox (with reliable iOS Safari HTTP fallback).
@@ -29,7 +29,7 @@ LanDrop compiles to a single standalone Windows `.exe` with zero runtime depende
 
 *(If you clicked **No** on the first popup, you can still run the same single-prompt setup anytime from Step 1 on `/setup` or from the tray menu.)*
 
-Right below the QR code, you can toggle **Explorer "Send to"** and **Start at Login** with one click. Everything else (iOS Shortcuts, auth token, raw API endpoints, and `ntfy` push notifications) is optional and tucked under **Advanced**.
+Right below the QR code, you can toggle **Right-click any file → Send to iPhone (LanDrop)** (direct Explorer menu + **Send to** shortcut) and **Start at Login** with one click. Everything else (iOS Shortcuts, auth token, raw API endpoints, and `ntfy` push notifications) is optional and tucked under **Advanced**.
 
 ### System Tray Menu
 
@@ -38,7 +38,7 @@ Right below the QR code, you can toggle **Explorer "Send to"** and **Start at Lo
 - **Open Received Folder**
 - **Send File(s) to iPhone...**
 - **Push Clipboard to iPhone**
-- **Install / Remove Explorer "Send To" Shortcut**
+- **Install / Remove Explorer Right-Click ("Send to iPhone")**
 - **Start at Login**
 - **Configure Windows Firewall (Private)...**
 - **Quit**
@@ -69,37 +69,50 @@ powershell -ExecutionPolicy Bypass -File .\remove-firewall.ps1
 
 ## Optional: iOS Shortcuts Setup
 
-You don't need Shortcuts to use LanDrop — scanning the QR code for the **Mobile Inbox** already gives you full two-way file and clipboard transfer. For power users who want Share Sheet integration, your exact LAN URL and auth token are inside the collapsed **Advanced** section on `/setup`.
+You don't need Shortcuts to use LanDrop — scanning the QR code for the **Mobile Inbox** already gives you full two-way file and live clipboard transfer. For power users who want Share Sheet integration, your exact LAN URL and copyable `Authorization` header are inside the collapsed **Advanced** section on `/setup`.
 
-### Shortcut 1: Send to PC (iPhone → PC)
+### Shortcut 1: Send to PC (Files, Photos & Videos)
 
-1. Open the **Shortcuts** app on iPhone and tap **+**.
-2. Rename the shortcut to **Send to PC**.
-3. Tap the info (**i**) icon → enable **Show in Share Sheet**.
-4. Tap **Receive** → select **Any** (or Images, Media, Files, URLs, Text).
-5. Add **Get Contents of URL**:
-   - **URL:** `http://<PC-LAN-IP>:8787/api/upload`
-   - **Method:** `POST`
-   - **Headers:** Add `Authorization` with value `Bearer <your-token>`
-   - **Request Body:** `Form`
-   - Add a **File** field named `file` and set its value to **Shortcut Input**
-6. *(Optional text/URL clipboard handling)*: Add an **If** action checking whether Shortcut Input is a URL or Text. Inside that branch, use **Get Contents of URL** with **Method:** `POST`, **Headers:** `Authorization: Bearer <your-token>` and `Content-Type: text/plain`, **Request Body:** `File` set to **Shortcut Input**. LanDrop copies it directly to your Windows clipboard and shows a clickable toast notification.
+1. Open the **Shortcuts** app on iPhone and tap **+** (top right).
+2. Tap the title at the top (**New Shortcut ▾**) → **Rename** → name it **Send to PC**.
+3. Tap the info (**i**) icon at the bottom → turn on **Show in Share Sheet** → tap **Done**. (This adds *Receive Any input from Share Sheet* at the top.)
+4. Search for and add **Repeat with Each**. **Important:** Tap the blue **Items** slot in *Repeat with each item in Items* → select **Shortcut Input** (it does not always link automatically).
+5. Search for and add **Get Contents of URL**. *If it appears below **End Repeat**, drag it between **Repeat with Each** and **End Repeat**.*
+6. Configure **Get Contents of URL**:
+   - If **Repeat Item** was auto-filled into the URL slot, tap **Repeat Item** → **Clear** (or delete it), then paste `http://<PC-LAN-IP>:8787/api/upload`
+   - Tap the **`(∨)`** chevron next to the URL to expand options
+   - Tap **Method** (currently `GET`) → select **`POST`** (*Request Body appears after switching to `POST`*)
+   - **Headers:** Tap **+ Add new header** → Key: `Authorization`, Text: `Bearer <your-token>`
+   - **Request Body:** Tap the blue **`JSON`** label on the right → select **`Form`**
+   - **Add new field** → choose **File** (not Text) → Key: `file` → tap **File** value → choose **Repeat Item**
+7. Tap **Done**. Share any photo, video, or file from Photos/Files → **Send to PC**.
 
 ### Shortcut 2: Receive from PC (PC → iPhone)
 
-1. Open the **Shortcuts** app and create a new Shortcut named **Receive from PC**.
+1. Open **Shortcuts** → tap **+** → rename to **Receive from PC**.
 2. Add **Get Contents of URL**:
    - **URL:** `http://<PC-LAN-IP>:8787/api/outbound`
-   - **Method:** `GET`
-   - **Headers:** `Authorization` = `Bearer <your-token>`
-3. Add **Get Dictionary Value** → key: `items`.
-4. Add **Get Item from List** → **First Item**.
-5. Add **Get Dictionary Value** → key: `download_url`.
-6. Add **Get Contents of URL**:
-   - **URL:** **Dictionary Value** (from step 5)
-   - **Method:** `GET`
-   - **Headers:** `Authorization` = `Bearer <your-token>`
-7. Add **Save File** (or **Quick Look**) to save or preview the file immediately.
+   - Tap the **`(∨)`** chevron → leave **Method** as `GET`
+   - **Headers:** Tap **+ Add new header** → Key: `Authorization`, Text: `Bearer <your-token>`
+3. Add **Get Dictionary Value** → set **Key** to `items` (leaves *in* linked to **Contents of URL**).
+4. Add **Get Item from List** → leave as **First Item** (from **Dictionary Value**).
+5. Add **Get Dictionary Value** → set **Key** to `download_url`, tap **in** → choose **Item from List** (from step 4).
+6. Add a second **Get Contents of URL**:
+   - Tap **URL** → if something was auto-filled, clear it first, then choose **Dictionary Value** (the `download_url` from step 5)
+   - Tap the **`(∨)`** chevron → **Headers** → **+ Add new header** → Key: `Authorization`, Text: `Bearer <your-token>`
+7. Add **Save File** (auto-links to **Contents of URL** from step 6). Optional: tap the **`(∨)`** chevron on **Save File** to turn off *Ask Where to Save* so it saves straight to **Files → Downloads**.
+8. Tap **Done**. *(If no file is queued on your PC, running it shows a "No URL specified" message.)*
+
+### Shortcut 3: Copy to PC (Links & Text)
+
+1. Open **Shortcuts** → tap **+** → rename to **Copy to PC**.
+2. Tap the info (**i**) icon → turn on **Show in Share Sheet** → tap **Done**. Optionally restrict *Receive* to **URLs** and **Text**.
+3. Add **Get Contents of URL**:
+   - If **Shortcut Input** was auto-filled into the URL slot, tap it → **Clear** (or delete it), then paste `http://<PC-LAN-IP>:8787/api/clipboard`
+   - Tap the **`(∨)`** chevron → tap **Method** (currently `GET`) → select **`POST`** (*Request Body appears after switching to `POST`*)
+   - **Headers:** Tap **+ Add new header** → `Authorization` = `Bearer <your-token>`, and tap **+ Add new header** again → `Content-Type` = `text/plain`
+   - **Request Body:** `File` → tap **Choose Variable** → select **Shortcut Input**
+4. Tap **Done**. Sharing any link or selected text → **Copy to PC** copies it straight to your Windows clipboard.
 
 ---
 
@@ -125,7 +138,7 @@ Example `config.json` fields:
 {
   "port": 8787,
   "token": "<auto-generated-64-char-hex>",
-  "receive_dir": "C:\\Users\\You\\Downloads\\LanDrop",
+  "receive_dir": "C:\\Users\\You\\Downloads",
   "expiry_hours": 24,
   "ntfy_topic": "",
   "ntfy_server": "https://ntfy.sh",
@@ -134,7 +147,7 @@ Example `config.json` fields:
 }
 ```
 
-- **`ntfy_topic`** *(optional)*: When set, queuing a file sends a push notification via `ntfy_server` containing a direct one-tap download link (`http://<PC-LAN-IP>:8787/api/download/<id>?token=<token>`). Use a long, random topic name if using the public `https://ntfy.sh` server.
+- **`ntfy_topic`** *(optional)*: Can be configured with one click directly on `/setup` (auto-generates a random topic name and includes a **Send Test Notification** button — no manual editing needed). When set, queuing a file sends a free push notification via `ntfy_server` (works even with Safari and the `ntfy` app closed) containing a direct one-tap download link (`http://<PC-LAN-IP>:8787/api/download/<id>?token=<token>`).
 
 ---
 

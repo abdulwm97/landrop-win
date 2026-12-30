@@ -57,12 +57,12 @@ func Run(opts Options) {
 
 		sendToLabel := func(installed bool) string {
 			if installed {
-				return `Remove Explorer "Send To" Shortcut`
+				return `Remove Explorer Right-Click ("Send to iPhone")`
 			}
-			return `Install Explorer "Send To" Shortcut`
+			return `Install Explorer Right-Click ("Send to iPhone")`
 		}
-		sendToInstalled := winutil.IsSendToInstalled()
-		mSendTo := systray.AddMenuItemCheckbox(sendToLabel(sendToInstalled), "Toggle Windows Explorer Send To shortcut", sendToInstalled)
+		sendToInstalled := winutil.IsExplorerIntegrationInstalled()
+		mSendTo := systray.AddMenuItemCheckbox(sendToLabel(sendToInstalled), "Toggle direct Explorer right-click and Send To menu entries", sendToInstalled)
 
 		autoStart := winutil.IsAutoStartEnabled()
 		mAutoStart := systray.AddMenuItemCheckbox("Start at Login", "Launch LanDrop automatically when signing into Windows", autoStart)
@@ -82,7 +82,7 @@ func Run(opts Options) {
 					mStatus.SetTitle(txt)
 					systray.SetTooltip(txt)
 
-					st := winutil.IsSendToInstalled()
+					st := winutil.IsExplorerIntegrationInstalled()
 					mSendTo.SetTitle(sendToLabel(st))
 					if st {
 						mSendTo.Check()
@@ -131,21 +131,21 @@ func Run(opts Options) {
 				case <-mPushClip.ClickedCh:
 					go handlePushClipboard(opts)
 				case <-mSendTo.ClickedCh:
-					if winutil.IsSendToInstalled() {
-						if err := winutil.RemoveSendTo(); err != nil {
-							notify.ShowToast("LanDrop — Error", "Could not remove Send To shortcut: "+err.Error(), "")
+					if winutil.IsExplorerIntegrationInstalled() {
+						if err := winutil.RemoveExplorerIntegration(); err != nil {
+							notify.ShowToast("LanDrop — Error", "Could not remove Explorer menu entries: "+err.Error(), "")
 						} else {
 							mSendTo.Uncheck()
 							mSendTo.SetTitle(sendToLabel(false))
-							notify.ShowToast("LanDrop", `Removed Explorer "Send To" shortcut.`, "")
+							notify.ShowToast("LanDrop", `Removed Explorer right-click and "Send To" entries.`, "")
 						}
 					} else {
-						if err := winutil.InstallSendTo(opts.ExePath); err != nil {
-							notify.ShowToast("LanDrop — Error", "Could not install Send To shortcut: "+err.Error(), "")
+						if err := winutil.InstallExplorerIntegration(opts.ExePath); err != nil {
+							notify.ShowToast("LanDrop — Error", "Could not install Explorer menu entries: "+err.Error(), "")
 						} else {
 							mSendTo.Check()
 							mSendTo.SetTitle(sendToLabel(true))
-							notify.ShowToast("LanDrop", `Installed Explorer "Send To" shortcut.`, "")
+							notify.ShowToast("LanDrop", `Installed Explorer right-click and "Send To" entries.`, "")
 						}
 					}
 				case <-mAutoStart.ClickedCh:

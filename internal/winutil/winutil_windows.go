@@ -3,15 +3,13 @@
 package winutil
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -23,14 +21,18 @@ import (
 )
 
 const (
-	swShowNormal        = 1
-	ofnAllowMultiSelect = 0x00000200
-	ofnExplorer         = 0x00080000
-	ofnFileMustExist    = 0x00001000
-	ofnNoChangeDir      = 0x00000008
-	createNoWindowFlags = 0x08000000
+	swHide                = 0
+	swShowNormal          = 1
+	seeMaskNoCloseProcess = 0x00000040
+	ofnAllowMultiSelect   = 0x00000200
+	ofnExplorer           = 0x00080000
+	ofnFileMustExist      = 0x00001000
+	ofnNoChangeDir        = 0x00000008
+	createNoWindowFlags   = 0x08000000
 
 	sendToShortcutName = "LanDrop (iPhone).lnk"
+	contextMenuKeyPath = `Software\Classes\*\shell\LanDrop`
+	contextMenuCmdPath = `Software\Classes\*\shell\LanDrop\command`
 	firewallRuleName   = "LanDrop (TCP-In)"
 	runRegistryPath    = `Software\Microsoft\Windows\CurrentVersion\Run`
 	runValueName       = "LanDrop"
@@ -53,6 +55,7 @@ var (
 	comdlg32           = windows.NewLazySystemDLL("comdlg32.dll")
 	user32             = windows.NewLazySystemDLL("user32.dll")
 	procShellExecuteW  = shell32.NewProc("ShellExecuteW")
+	procShellExecuteEx = shell32.NewProc("ShellExecuteExW")
 	procGetOpenFileNmW = comdlg32.NewProc("GetOpenFileNameW")
 	procMessageBoxW    = user32.NewProc("MessageBoxW")
 )
@@ -81,6 +84,25 @@ type openFileNameW struct {
 	pvReserved        uintptr
 	dwReserved        uint32
 	flagsEx           uint32
+}
+
+// shellExecuteInfoW matches the exact 64-bit Windows SHELLEXECUTEINFOW layout.
+type shellExecuteInfoW struct {
+	cbSize         uint32
+	fMask          uint32
+	hwnd           uintptr
+	lpVerb         *uint16
+	lpFile         *uint16
+	lpParameters   *uint16
+	lpDirectory    *uint16
+	nShow          int32
+	hInstApp       uintptr
+	lpIDList       uintptr
+	lpClass        *uint16
+	hkeyClass      uintptr
+	dwHotKey       uint32
+	hIconOrMonitor uintptr
+	hProcess       uintptr
 }
 
 // OpenPathOrURL opens a file, folder, or HTTP(S) URL with the default Windows handler.
@@ -183,7 +205,7 @@ func IsSendToInstalled() bool {
 	return err == nil && !info.IsDir()
 }
 
-// InstallSendTo creates the Windows Explorer "Send To" shortcut pointing at exePath --send.
+// InstallSendTo creates the Windows Explorer "Send To" shortcut pointing at exePath --send using pure-Go COM.
 func InstallSendTo(exePath string) error {
 	shortcutPath, err := SendToShortcutPath()
 	if err != nil {
@@ -192,43 +214,18 @@ func InstallSendTo(exePath string) error {
 	if err := os.MkdirAll(filepath.Dir(shortcutPath), 0o755); err != nil {
 		return fmt.Errorf("create SendTo dir: %w", err)
 	}
-
 	absExe, err := filepath.Abs(exePath)
 	if err != nil {
 		absExe = exePath
 	}
-	workDir := filepath.Dir(absExe)
-
-	ps := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
-$ws = New-Object -ComObject WScript.Shell
-$lnk = $ws.CreateShortcut('%s')
-$lnk.TargetPath = '%s'
-$lnk.Arguments = '--send'
-$lnk.WorkingDirectory = '%s'
-$lnk.IconLocation = '%s,0'
-$lnk.Description = 'Send file(s) to iPhone via LanDrop'
-$lnk.Save()`,
-		escapePSString(shortcutPath),
-		escapePSString(absExe),
-		escapePSString(workDir),
-		escapePSString(absExe),
+	return createShortcutCOM(
+		shortcutPath,
+		absExe,
+		"--send",
+		filepath.Dir(absExe),
+		absExe,
+		"Send file(s) to iPhone via LanDrop",
 	)
-
-	encoded := encodePSBase64(ps)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "powershell.exe",
-		"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded,
-	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: createNoWindowFlags,
-	}
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("create SendTo shortcut: %w (%s)", err, strings.TrimSpace(string(output)))
-	}
-	return nil
 }
 
 // RemoveSendTo removes the Windows Explorer "Send To" shortcut if present.
@@ -241,6 +238,84 @@ func RemoveSendTo() error {
 		return fmt.Errorf("remove SendTo shortcut: %w", err)
 	}
 	return nil
+}
+
+// IsContextMenuInstalled reports whether the direct Explorer right-click entry is registered for the current user.
+func IsContextMenuInstalled() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, contextMenuCmdPath, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	val, _, err := k.GetStringValue("")
+	return err == nil && strings.TrimSpace(val) != ""
+}
+
+// InstallContextMenu registers "Send to iPhone (LanDrop)" directly in HKCU\Software\Classes\*\shell\LanDrop (no admin required).
+func InstallContextMenu(exePath string) error {
+	absExe, err := filepath.Abs(exePath)
+	if err != nil {
+		absExe = exePath
+	}
+
+	rootKey, _, err := registry.CreateKey(registry.CURRENT_USER, contextMenuKeyPath, registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("create context menu key: %w", err)
+	}
+	defer rootKey.Close()
+	if err := rootKey.SetStringValue("", "Send to iPhone (LanDrop)"); err != nil {
+		return fmt.Errorf("set context menu label: %w", err)
+	}
+	if err := rootKey.SetStringValue("Icon", fmt.Sprintf("%s,0", absExe)); err != nil {
+		return fmt.Errorf("set context menu icon: %w", err)
+	}
+
+	cmdKey, _, err := registry.CreateKey(registry.CURRENT_USER, contextMenuCmdPath, registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("create context menu command key: %w", err)
+	}
+	defer cmdKey.Close()
+	if err := cmdKey.SetStringValue("", fmt.Sprintf(`"%s" --send "%%1"`, absExe)); err != nil {
+		return fmt.Errorf("set context menu command: %w", err)
+	}
+	return nil
+}
+
+// RemoveContextMenu removes the direct Explorer right-click entry if present.
+func RemoveContextMenu() error {
+	if err := registry.DeleteKey(registry.CURRENT_USER, contextMenuCmdPath); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return fmt.Errorf("delete context menu command key: %w", err)
+	}
+	if err := registry.DeleteKey(registry.CURRENT_USER, contextMenuKeyPath); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return fmt.Errorf("delete context menu key: %w", err)
+	}
+	return nil
+}
+
+// IsExplorerIntegrationInstalled reports whether both the direct Explorer right-click menu and Send To shortcut are installed.
+func IsExplorerIntegrationInstalled() bool {
+	return IsContextMenuInstalled() && IsSendToInstalled()
+}
+
+// InstallExplorerIntegration installs both the direct Explorer right-click entry and the Send To shortcut.
+func InstallExplorerIntegration(exePath string) error {
+	if err := InstallContextMenu(exePath); err != nil {
+		return err
+	}
+	if err := InstallSendTo(exePath); err != nil {
+		return err
+	}
+	return nil
+}
+
+// RemoveExplorerIntegration removes both the direct Explorer right-click entry and the Send To shortcut.
+func RemoveExplorerIntegration() error {
+	ctxErr := RemoveContextMenu()
+	sendErr := RemoveSendTo()
+	if ctxErr != nil {
+		return ctxErr
+	}
+	return sendErr
 }
 
 // IsAutoStartEnabled reports whether LanDrop is registered to start at Windows login.
@@ -279,63 +354,118 @@ func SetAutoStart(enabled bool, exePath string) error {
 	return nil
 }
 
-// CheckFirewallStatus inspects the active Windows network profile and LanDrop's Private TCP inbound rule.
+// CheckFirewallStatus inspects the active Windows network profile and LanDrop's Private TCP inbound rule via netsh.exe.
 func CheckFirewallStatus(port int) FirewallStatus {
 	status := FirewallStatus{NetworkCategory: "Unknown"}
 	if port < 1 || port > 65535 {
 		return status
 	}
 
-	ps := fmt.Sprintf(`$ErrorActionPreference = 'SilentlyContinue'
-$cats = @(Get-NetConnectionProfile | Select-Object -ExpandProperty NetworkCategory)
-$cat = 'Unknown'
-if ($cats -contains 'Private') {
-    $cat = 'Private'
-} elseif ($cats -contains 'DomainAuthenticated') {
-    $cat = 'DomainAuthenticated'
-} elseif ($cats -contains 'Public') {
-    $cat = 'Public'
+	if out, err := runNetsh("advfirewall", "show", "currentprofile"); err == nil {
+		status.NetworkCategory = parseNetshProfileOutput(out)
+	}
+	if out, err := runNetsh("advfirewall", "firewall", "show", "rule", "name="+firewallRuleName); err == nil {
+		status.RuleEnabled = parseNetshRuleOutput(out, port)
+	}
+	return status
 }
-$ruleOk = $false
-$rules = @(Get-NetFirewallRule -DisplayName '%s' | Where-Object {
-    $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and ($_.Profile.ToString() -match 'Private')
-})
-foreach ($r in $rules) {
-    $pf = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $r
-    if ($pf -and $pf.Protocol -eq 'TCP' -and (@($pf.LocalPort) -contains '%d')) {
-        $ruleOk = $true
-        break
-    }
-}
-@{ rule_enabled = $ruleOk; network_category = $cat } | ConvertTo-Json -Compress`,
-		escapePSString(firewallRuleName),
-		port,
-	)
 
-	encoded := encodePSBase64(ps)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+func runNetsh(args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "powershell.exe",
-		"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded,
-	)
+	cmd := exec.CommandContext(ctx, "netsh.exe", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: createNoWindowFlags,
 	}
-	output, err := cmd.Output()
-	if err != nil {
-		return status
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+func parseNetshProfileOutput(output string) string {
+	hasPrivate := false
+	hasDomain := false
+	hasPublic := false
+
+	for _, line := range strings.Split(output, "\n") {
+		lower := strings.ToLower(strings.TrimSpace(line))
+		if strings.HasPrefix(lower, "private profile settings") {
+			hasPrivate = true
+		} else if strings.HasPrefix(lower, "domain profile settings") {
+			hasDomain = true
+		} else if strings.HasPrefix(lower, "public profile settings") {
+			hasPublic = true
+		}
 	}
-	output = bytes.TrimSpace(bytes.TrimPrefix(output, []byte{0xEF, 0xBB, 0xBF}))
-	var parsed FirewallStatus
-	if err := json.Unmarshal(output, &parsed); err != nil {
-		return status
+
+	switch {
+	case hasPrivate:
+		return "Private"
+	case hasDomain:
+		return "DomainAuthenticated"
+	case hasPublic:
+		return "Public"
+	default:
+		return "Unknown"
 	}
-	if parsed.NetworkCategory == "" {
-		parsed.NetworkCategory = "Unknown"
+}
+
+func parseNetshRuleOutput(output string, port int) bool {
+	portStr := strconv.Itoa(port)
+	var enabled, inbound, hasPrivate, isTCP, portMatch, allowAction bool
+
+	checkAndReset := func() bool {
+		return enabled && inbound && hasPrivate && isTCP && portMatch && allowAction
 	}
-	return parsed
+
+	for _, rawLine := range strings.Split(output, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "rule name:") {
+			if checkAndReset() {
+				return true
+			}
+			enabled, inbound, hasPrivate, isTCP, portMatch, allowAction = false, false, false, false, false, false
+			continue
+		}
+		idx := strings.IndexByte(line, ':')
+		if idx < 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(line[:idx]))
+		val := strings.TrimSpace(line[idx+1:])
+		lowerVal := strings.ToLower(val)
+
+		switch key {
+		case "enabled":
+			enabled = lowerVal == "yes"
+		case "direction":
+			inbound = lowerVal == "in"
+		case "profiles":
+			for _, part := range strings.Split(lowerVal, ",") {
+				if strings.TrimSpace(part) == "private" {
+					hasPrivate = true
+					break
+				}
+			}
+		case "protocol":
+			isTCP = lowerVal == "tcp"
+		case "localport":
+			for _, part := range strings.Split(val, ",") {
+				if strings.TrimSpace(part) == portStr {
+					portMatch = true
+					break
+				}
+			}
+		case "action":
+			allowAction = lowerVal == "allow"
+		}
+	}
+
+	return checkAndReset()
 }
 
 // ConfirmDialog shows a native topmost Windows Yes/No dialog and returns true if the user clicks Yes.
@@ -353,50 +483,90 @@ func ConfirmDialog(title, message string) bool {
 	return r == idYes
 }
 
-// ConfigureFirewallPrivate elevates once via UAC to create an inbound TCP firewall rule strictly on the Private profile.
-// When switchPublicToPrivate is true, it also switches currently Public network profiles to Private in the same elevation.
+// ApplyFirewallLocal applies the Private firewall rule (and optionally switches Public networks to Private).
+// Intended to be called inside an elevated `landrop.exe --apply-firewall` process.
+func ApplyFirewallLocal(port int, switchPublicToPrivate bool) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("invalid port %d", port)
+	}
+	if switchPublicToPrivate {
+		if err := switchPublicNetworksToPrivateCOM(); err != nil {
+			// Best effort: continue to configure the firewall rule even if COM call fails.
+			_ = err
+		}
+	}
+
+	// Remove any existing rule with the same name (ignore error when not found).
+	_, _ = runNetsh("advfirewall", "firewall", "delete", "rule", "name="+firewallRuleName)
+
+	out, err := runNetsh(
+		"advfirewall", "firewall", "add", "rule",
+		"name="+firewallRuleName,
+		"dir=in",
+		"action=allow",
+		"protocol=TCP",
+		fmt.Sprintf("localport=%d", port),
+		"profile=private",
+		"enable=yes",
+		"description=Allows LAN transfers between this PC and iPhone on Private networks only.",
+	)
+	if err != nil {
+		return fmt.Errorf("netsh add rule failed: %w (%s)", err, strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// ConfigureFirewallPrivate elevates the current LanDrop executable once via UAC (ShellExecuteExW "runas")
+// to run `--apply-firewall` directly without spawning PowerShell.
 func ConfigureFirewallPrivate(port int, switchPublicToPrivate bool) error {
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("invalid port %d", port)
 	}
+	exePath, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate executable: %w", err)
+	}
 
-	switchBlock := ""
+	args := fmt.Sprintf("--apply-firewall --port %d", port)
 	if switchPublicToPrivate {
-		switchBlock = "Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq 'Public' } | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue\n"
+		args += " --switch-private"
 	}
 
-	innerPS := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
-%sGet-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName '%s' -Description 'Allows LAN transfers between this PC and iPhone on Private networks only.' -Direction Inbound -Action Allow -Protocol TCP -LocalPort %d -Profile Private -Enabled True | Out-Null`,
-		switchBlock,
-		escapePSString(firewallRuleName),
-		escapePSString(firewallRuleName),
-		port,
-	)
-	innerEncoded := encodePSBase64(innerPS)
-
-	outerPS := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
-try {
-    $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand','%s')
-    exit $p.ExitCode
-} catch {
-    exit 1223
-}`,
-		innerEncoded,
-	)
-	outerEncoded := encodePSBase64(outerPS)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "powershell.exe",
-		"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", outerEncoded,
-	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: createNoWindowFlags,
+	verbPtr, err := windows.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
 	}
-	if err := cmd.Run(); err != nil {
+	filePtr, err := windows.UTF16PtrFromString(exePath)
+	if err != nil {
+		return err
+	}
+	paramsPtr, err := windows.UTF16PtrFromString(args)
+	if err != nil {
+		return err
+	}
+
+	sei := shellExecuteInfoW{
+		cbSize:       uint32(unsafe.Sizeof(shellExecuteInfoW{})),
+		fMask:        seeMaskNoCloseProcess,
+		lpVerb:       verbPtr,
+		lpFile:       filePtr,
+		lpParameters: paramsPtr,
+		nShow:        swHide,
+	}
+
+	r, _, _ := procShellExecuteEx.Call(uintptr(unsafe.Pointer(&sei)))
+	if r == 0 || sei.hProcess == 0 {
+		return errors.New("administrator permission was cancelled or firewall update failed")
+	}
+	hProc := windows.Handle(sei.hProcess)
+	defer windows.CloseHandle(hProc)
+
+	waitRes, err := windows.WaitForSingleObject(hProc, 60000)
+	if err != nil || waitRes != windows.WAIT_OBJECT_0 {
+		return errors.New("timed out waiting for firewall update")
+	}
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(hProc, &exitCode); err != nil || exitCode != 0 {
 		return errors.New("administrator permission was cancelled or firewall update failed")
 	}
 	return nil
@@ -405,18 +575,4 @@ try {
 // OpenNetworkSettings opens the Windows Network & Internet settings page.
 func OpenNetworkSettings() error {
 	return OpenPathOrURL("ms-settings:network")
-}
-
-func escapePSString(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
-}
-
-func encodePSBase64(script string) string {
-	u16 := utf16.Encode([]rune(script))
-	buf := make([]byte, len(u16)*2)
-	for i, v := range u16 {
-		buf[i*2] = byte(v)
-		buf[i*2+1] = byte(v >> 8)
-	}
-	return base64.StdEncoding.EncodeToString(buf)
 }

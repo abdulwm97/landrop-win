@@ -41,13 +41,13 @@ func GenerateToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// DefaultReceiveDir returns %USERPROFILE%\Downloads\LanDrop (or equivalent).
+// DefaultReceiveDir returns %USERPROFILE%\Downloads (or equivalent).
 func DefaultReceiveDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return filepath.Join(".", "LanDropDownloads")
+		return filepath.Join(".", "Downloads")
 	}
-	return filepath.Join(home, "Downloads", "LanDrop")
+	return filepath.Join(home, "Downloads")
 }
 
 // ResolveConfigPath determines the config.json location:
