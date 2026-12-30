@@ -15,6 +15,7 @@ import (
 
 	"landrop/internal/config"
 	"landrop/internal/queue"
+	"landrop/internal/winutil"
 )
 
 type memClipboard struct {
@@ -45,6 +46,45 @@ func (f *fakeNotifier) NotifyClipboardUpdated(preview, launchURL string) {
 }
 func (f *fakeNotifier) NotifyFilesQueued(count int, _ string) {
 	f.queuedCnt += count
+}
+
+type fakeSystemControl struct {
+	fwStatus     winutil.FirewallStatus
+	fwConfigured bool
+	fwSwitched   bool
+	netOpened    bool
+	dirOpened    string
+	sendTo       bool
+	autoStart    bool
+}
+
+func (f *fakeSystemControl) CheckFirewall(_ int) winutil.FirewallStatus { return f.fwStatus }
+func (f *fakeSystemControl) ConfigureFirewall(_ int, switchPublicToPrivate bool) error {
+	f.fwConfigured = true
+	f.fwSwitched = switchPublicToPrivate
+	f.fwStatus.RuleEnabled = true
+	if switchPublicToPrivate {
+		f.fwStatus.NetworkCategory = "Private"
+	}
+	return nil
+}
+func (f *fakeSystemControl) OpenNetworkSettings() error {
+	f.netOpened = true
+	return nil
+}
+func (f *fakeSystemControl) IsSendToInstalled() bool { return f.sendTo }
+func (f *fakeSystemControl) SetSendTo(enabled bool) error {
+	f.sendTo = enabled
+	return nil
+}
+func (f *fakeSystemControl) IsAutoStartEnabled() bool { return f.autoStart }
+func (f *fakeSystemControl) SetAutoStart(enabled bool) error {
+	f.autoStart = enabled
+	return nil
+}
+func (f *fakeSystemControl) OpenReceiveDir(dir string) error {
+	f.dirOpened = dir
+	return nil
 }
 
 func newTestServer(t *testing.T) (*Server, *config.Config, *memClipboard, *fakeNotifier, string) {
@@ -142,14 +182,35 @@ func TestLocalhostOnlyMiddleware(t *testing.T) {
 		}
 	}
 
-	// IPv4 and IPv6 loopback must succeed -> 200
-	for _, addr := range []string{"127.0.0.1:12345", "[::1]:12345"} {
+	// DNS rebinding attempt: loopback peer IP with foreign Host header must be denied -> 403
+	for _, path := range []string{"/setup", "/api/internal/setup-state"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Host = "evil.example:8787"
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 on %s for DNS rebinding Host header, got %d", path, rr.Code)
+		}
+	}
+
+	// IPv4 and IPv6 loopback with loopback Host headers must succeed -> 200
+	cases := []struct {
+		remote string
+		host   string
+	}{
+		{"127.0.0.1:12345", "127.0.0.1:8787"},
+		{"127.0.0.1:12345", "localhost:8787"},
+		{"[::1]:12345", "[::1]:8787"},
+	}
+	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/setup", nil)
-		req.RemoteAddr = addr
+		req.RemoteAddr = tc.remote
+		req.Host = tc.host
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {
-			t.Fatalf("expected 200 on /setup for %s, got %d", addr, rr.Code)
+			t.Fatalf("expected 200 on /setup for remote=%s host=%s, got %d", tc.remote, tc.host, rr.Code)
 		}
 	}
 }
@@ -259,11 +320,23 @@ func TestOutboundQueueDownloadAndDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Queue via localhost-only IPC endpoint.
+	// Queue via localhost-only IPC endpoint without Bearer token must be denied -> 401
 	qBody, _ := json.Marshal(map[string][]string{"paths": {srcFile}})
 	req := httptest.NewRequest(http.MethodPost, "/api/internal/queue", bytes.NewReader(qBody))
 	req.RemoteAddr = "127.0.0.1:45678"
+	req.Host = "127.0.0.1:8787"
 	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated /api/internal/queue, got %d", rr.Code)
+	}
+
+	// Queue via localhost-only IPC endpoint with Bearer token -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/queue", bytes.NewReader(qBody))
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("Authorization", "Bearer "+cfg.Token)
+	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("queue failed: %d %s", rr.Code, rr.Body.String())
@@ -383,6 +456,7 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	// Setup page from loopback must contain valid data URI QR image and no ZgotmplZ.
 	req := httptest.NewRequest(http.MethodGet, "/setup", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
@@ -394,6 +468,9 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	}
 	if strings.Contains(setupHTML, "ZgotmplZ") {
 		t.Fatalf("found filtered ZgotmplZ marker in /setup HTML")
+	}
+	if !strings.Contains(setupHTML, "Allow on Private Network") || !strings.Contains(setupHTML, `<details class="advanced">`) {
+		t.Fatalf("expected 2-step setup controls and collapsed advanced section in /setup HTML")
 	}
 
 	// Inbox page with valid Bearer token must embed JS-quoted token cleanly (no double-quoting).
@@ -411,5 +488,121 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	}
 	if strings.Contains(inboxHTML, `\"`+cfg.Token) {
 		t.Fatalf("token was double-quoted in /inbox HTML")
+	}
+}
+
+func TestSetupStateAndControlEndpoints(t *testing.T) {
+	srv, cfg, _, _, dir := newTestServer(t)
+	sys := &fakeSystemControl{
+		fwStatus: winutil.FirewallStatus{RuleEnabled: false, NetworkCategory: "Public"},
+	}
+	srv.sys = sys
+	h := srv.Handler()
+
+	// GET setup-state from loopback.
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/setup-state", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("setup-state failed: %d %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"network_category":"Public"`) || !strings.Contains(rr.Body.String(), `"firewall_enabled":false`) {
+		t.Fatalf("unexpected setup-state body: %s", rr.Body.String())
+	}
+
+	// Missing X-LanDrop-Setup header -> 403.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/firewall", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without CSRF header, got %d", rr.Code)
+	}
+
+	// Cross-site Origin -> 403.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/firewall", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	req.Header.Set("Origin", "https://evil.example")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-site origin, got %d", rr.Code)
+	}
+
+	// Non-loopback client -> 403.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/firewall", nil)
+	req.RemoteAddr = "192.168.1.55:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for LAN client, got %d", rr.Code)
+	}
+
+	// Valid firewall configure request (empty body -> switch_public_to_private defaults to false).
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/firewall", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	req.Header.Set("Origin", "http://127.0.0.1:8787")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !sys.fwConfigured || sys.fwSwitched || !strings.Contains(rr.Body.String(), `"firewall_enabled":true`) {
+		t.Fatalf("firewall endpoint (empty body) failed: %d switched=%v %s", rr.Code, sys.fwSwitched, rr.Body.String())
+	}
+
+	// Valid firewall configure request with switch_public_to_private: true.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/firewall", strings.NewReader(`{"switch_public_to_private":true}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	req.Header.Set("Origin", "http://127.0.0.1:8787")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !sys.fwSwitched || !strings.Contains(rr.Body.String(), `"network_category":"Private"`) {
+		t.Fatalf("firewall endpoint (switch_public_to_private) failed: %d switched=%v %s", rr.Code, sys.fwSwitched, rr.Body.String())
+	}
+
+	// Valid open-network-settings and open-receive-dir.
+	for _, path := range []string{"/api/internal/open-network-settings", "/api/internal/open-receive-dir"} {
+		req = httptest.NewRequest(http.MethodPost, path, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Host = "127.0.0.1:8787"
+		req.Header.Set("X-LanDrop-Setup", "1")
+		rr = httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s failed: %d %s", path, rr.Code, rr.Body.String())
+		}
+	}
+	if !sys.netOpened || sys.dirOpened != cfg.ReceiveDir {
+		t.Fatalf("expected netOpened=true and dirOpened=%q (got %v, %q, temp=%q)", cfg.ReceiveDir, sys.netOpened, sys.dirOpened, dir)
+	}
+
+	// Valid send-to and autostart toggles.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/send-to", strings.NewReader(`{"enabled":true}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !sys.sendTo {
+		t.Fatalf("send-to failed: %d %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/autostart", strings.NewReader(`{"enabled":true}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !sys.autoStart {
+		t.Fatalf("autostart failed: %d %s", rr.Code, rr.Body.String())
 	}
 }

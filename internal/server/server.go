@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"landrop/internal/config"
 	"landrop/internal/netinfo"
 	"landrop/internal/queue"
+	"landrop/internal/winutil"
 	"landrop/web"
 )
 
@@ -43,6 +45,18 @@ type Pusher interface {
 	SendClipboardPush(serverURL, topic, token, text, inboxURL string) error
 }
 
+// SystemControl abstracts host OS integration actions for the localhost-only /setup page.
+type SystemControl interface {
+	CheckFirewall(port int) winutil.FirewallStatus
+	ConfigureFirewall(port int, switchPublicToPrivate bool) error
+	OpenNetworkSettings() error
+	IsSendToInstalled() bool
+	SetSendTo(enabled bool) error
+	IsAutoStartEnabled() bool
+	SetAutoStart(enabled bool) error
+	OpenReceiveDir(dir string) error
+}
+
 // Options configures a LanDrop HTTP server.
 type Options struct {
 	Config     *config.Config
@@ -51,6 +65,7 @@ type Options struct {
 	Clipboard  Clipboard
 	Notifier   Notifier
 	Pusher     Pusher
+	System     SystemControl
 	LANIPFunc  func() string
 	IconPNG    []byte
 }
@@ -64,6 +79,7 @@ type Server struct {
 	clipboard  Clipboard
 	notifier   Notifier
 	pusher     Pusher
+	sys        SystemControl
 	lanIPFunc  func() string
 	iconPNG    []byte
 	mux        *http.ServeMux
@@ -83,6 +99,7 @@ func New(opts Options) *Server {
 		clipboard:  opts.Clipboard,
 		notifier:   opts.Notifier,
 		pusher:     opts.Pusher,
+		sys:        opts.System,
 		lanIPFunc:  lanIPFunc,
 		iconPNG:    opts.IconPNG,
 		mux:        http.NewServeMux(),
@@ -102,7 +119,13 @@ func (s *Server) registerRoutes() {
 	// Localhost-only pairing & internal IPC endpoints.
 	s.mux.Handle("GET /setup", s.requireLocalhost(http.HandlerFunc(s.handleSetup)))
 	s.mux.Handle("GET /api/internal/status", s.requireLocalhost(http.HandlerFunc(s.handleInternalStatus)))
-	s.mux.Handle("POST /api/internal/queue", s.requireLocalhost(http.HandlerFunc(s.handleInternalQueue)))
+	s.mux.Handle("POST /api/internal/queue", s.requireLocalhost(s.requireAuth(http.HandlerFunc(s.handleInternalQueue))))
+	s.mux.Handle("GET /api/internal/setup-state", s.requireLocalhost(http.HandlerFunc(s.handleSetupState)))
+	s.mux.Handle("POST /api/internal/firewall", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalFirewall))))
+	s.mux.Handle("POST /api/internal/open-network-settings", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleOpenNetworkSettings))))
+	s.mux.Handle("POST /api/internal/open-receive-dir", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleOpenReceiveDir))))
+	s.mux.Handle("POST /api/internal/send-to", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalSendTo))))
+	s.mux.Handle("POST /api/internal/autostart", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalAutoStart))))
 
 	// Authenticated LAN endpoints.
 	s.mux.Handle("GET /inbox", s.requireAuth(http.HandlerFunc(s.handleInbox)))
@@ -188,9 +211,52 @@ func extractToken(r *http.Request) string {
 
 func (s *Server) requireLocalhost(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackRemote(r.RemoteAddr) {
+		if !isLoopbackRemote(r.RemoteAddr) || !isLoopbackHost(r.Host) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "localhost only"})
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLoopbackHost(hostHeader string) bool {
+	h := strings.TrimSpace(hostHeader)
+	if h == "" {
+		return false
+	}
+	host := h
+	if parsedHost, _, err := net.SplitHostPort(h); err == nil {
+		host = parsedHost
+	} else if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		host = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if idx := strings.IndexByte(host, '%'); idx >= 0 {
+		host = host[:idx]
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) requireSetupCSRF(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-LanDrop-Setup") != "1" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+			return
+		}
+		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			host := strings.ToLower(u.Hostname())
+			if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -483,6 +549,122 @@ func (s *Server) handleInternalQueue(w http.ResponseWriter, r *http.Request) {
 		"status": "ok",
 		"queued": pub,
 		"errors": errs,
+	})
+}
+
+func (s *Server) handleSetupState(w http.ResponseWriter, r *http.Request) {
+	fw := winutil.FirewallStatus{NetworkCategory: "Unknown"}
+	sendTo := false
+	autoStart := false
+	if s.sys != nil {
+		fw = s.sys.CheckFirewall(s.cfg.Port)
+		sendTo = s.sys.IsSendToInstalled()
+		autoStart = s.sys.IsAutoStartEnabled()
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":             "ok",
+		"lan_ip":             s.lanIPFunc(),
+		"port":               s.cfg.Port,
+		"firewall_enabled":   fw.RuleEnabled,
+		"network_category":   fw.NetworkCategory,
+		"send_to_installed":  sendTo,
+		"auto_start_enabled": autoStart,
+	})
+}
+
+func (s *Server) handleInternalFirewall(w http.ResponseWriter, r *http.Request) {
+	if s.sys == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system control unavailable"})
+		return
+	}
+	var req struct {
+		SwitchPublicToPrivate bool `json:"switch_public_to_private"`
+	}
+	if r.Body != nil {
+		err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req)
+		if err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+	}
+	if err := s.sys.ConfigureFirewall(s.cfg.Port, req.SwitchPublicToPrivate); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	fw := s.sys.CheckFirewall(s.cfg.Port)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":           "ok",
+		"firewall_enabled": fw.RuleEnabled,
+		"network_category": fw.NetworkCategory,
+	})
+}
+
+func (s *Server) handleOpenNetworkSettings(w http.ResponseWriter, r *http.Request) {
+	if s.sys == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system control unavailable"})
+		return
+	}
+	if err := s.sys.OpenNetworkSettings(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleOpenReceiveDir(w http.ResponseWriter, r *http.Request) {
+	if s.sys == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system control unavailable"})
+		return
+	}
+	if err := s.sys.OpenReceiveDir(s.cfg.ReceiveDir); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleInternalSendTo(w http.ResponseWriter, r *http.Request) {
+	if s.sys == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system control unavailable"})
+		return
+	}
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if err := s.sys.SetSendTo(req.Enabled); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":            "ok",
+		"send_to_installed": s.sys.IsSendToInstalled(),
+	})
+}
+
+func (s *Server) handleInternalAutoStart(w http.ResponseWriter, r *http.Request) {
+	if s.sys == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system control unavailable"})
+		return
+	}
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if err := s.sys.SetAutoStart(req.Enabled); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":             "ok",
+		"auto_start_enabled": s.sys.IsAutoStartEnabled(),
 	})
 }
 

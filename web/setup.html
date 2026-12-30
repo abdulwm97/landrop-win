@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LanDrop — Pair iPhone & Setup</title>
+  <title>LanDrop — Setup</title>
   <style>
     :root {
       color-scheme: dark;
@@ -26,14 +26,14 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 28px 18px 48px;
+      padding: 28px 18px 56px;
     }
     .wrap {
-      max-width: 960px;
+      max-width: 780px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 16px;
     }
     header {
       display: flex;
@@ -41,6 +41,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      margin-bottom: 4px;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
@@ -48,31 +49,35 @@
       background: linear-gradient(135deg, #0ea5e9, #2563eb);
       display: grid; place-items: center;
       font-weight: 800; font-size: 18px; color: #fff;
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.25);
     }
     h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
     .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
     .pill {
       font-size: 12px; font-weight: 600;
+      padding: 5px 12px; border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.ok {
       color: var(--ok);
       background: rgba(52, 211, 153, 0.12);
-      border: 1px solid rgba(52, 211, 153, 0.3);
-      padding: 5px 12px; border-radius: 999px;
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+    .pill.warn {
+      color: var(--warn);
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.38);
     }
     .warn-banner {
       background: rgba(251, 191, 36, 0.1);
       border: 1px solid rgba(251, 191, 36, 0.4);
       color: #fde68a;
-      padding: 12px 16px;
+      padding: 13px 16px;
       border-radius: 12px;
-      font-size: 14px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: 300px 1fr;
-      gap: 18px;
-    }
-    @media (max-width: 780px) {
-      .grid { grid-template-columns: 1fr; }
+      font-size: 13.5px;
     }
     .card {
       background: var(--card);
@@ -80,21 +85,195 @@
       border-radius: var(--radius);
       padding: 20px;
     }
-    h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -0.2px; }
-    h3 { margin: 14px 0 6px; font-size: 14px; color: var(--accent); }
-    p.muted { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .step-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+      font-size: 13px; font-weight: 700;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+    .step-num.done {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: var(--ok);
+    }
+    h2 { margin: 0; font-size: 17px; letter-spacing: -0.2px; }
+    p.muted { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #1b253d;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      border-color: transparent;
+      color: #04101b;
+      padding: 10px 18px;
+      font-size: 13.5px;
+    }
+    .public-box {
+      display: none;
+      margin-top: 14px;
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      font-size: 13px;
+      color: #fde68a;
+    }
+    .public-box p { margin: 0 0 10px; }
+    .qr-layout {
+      display: flex;
+      gap: 22px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .qr-box {
       background: #fff;
-      padding: 12px;
+      padding: 10px;
       border-radius: 14px;
+      flex-shrink: 0;
+    }
+    .qr-box img { display: block; width: 204px; height: 204px; }
+    .qr-info { flex: 1; min-width: 240px; }
+    .folder-box {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .folder-path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #dbeafe;
+      word-break: break-all;
+    }
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .toggle-row strong { display: block; font-size: 14px; }
+    .toggle-row span { display: block; font-size: 12.5px; color: var(--muted); }
+    .switch {
+      position: relative;
       display: inline-block;
-      margin: 6px 0 12px;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
     }
-    .qr-box img { display: block; width: 224px; height: 224px; }
-    .center { text-align: center; }
-    .kv {
-      margin-bottom: 12px;
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #222e47;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
     }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background: #e2e8f0;
+      border-radius: 50%;
+      transition: transform 0.18s ease;
+    }
+    .switch input:checked + .slider {
+      background: var(--accent-dark);
+      border-color: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+      background: #fff;
+    }
+    .switch input:disabled + .slider { opacity: 0.5; cursor: not-allowed; }
+    details.advanced {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    details.advanced summary {
+      padding: 16px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text);
+    }
+    details.advanced summary::-webkit-details-marker { display: none; }
+    details.advanced summary::after {
+      content: "Show";
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    details.advanced[open] summary::after { content: "Hide"; }
+    .adv-body {
+      padding: 4px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+    .kv { margin-top: 14px; }
     .kv label {
       display: block;
       font-size: 12px;
@@ -102,11 +281,7 @@
       margin-bottom: 4px;
       font-weight: 600;
     }
-    .copy-row {
-      display: flex;
-      gap: 8px;
-      align-items: stretch;
-    }
+    .copy-row { display: flex; gap: 8px; align-items: stretch; }
     code.field {
       flex: 1;
       background: var(--card-2);
@@ -120,44 +295,36 @@
       display: flex;
       align-items: center;
     }
-    button {
-      appearance: none;
-      border: 1px solid var(--border);
-      background: #1b253d;
-      color: var(--text);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    button:hover { border-color: var(--accent); }
-    ol {
-      margin: 6px 0 0;
-      padding-left: 20px;
-      font-size: 13.5px;
-      color: #d6e0f5;
-    }
-    ol li { margin-bottom: 6px; }
     .steps-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 18px;
+      gap: 14px;
+      margin-top: 18px;
     }
-    @media (max-width: 780px) {
+    @media (max-width: 720px) {
       .steps-grid { grid-template-columns: 1fr; }
     }
+    .subcard {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+    }
+    .subcard h3 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
+    .subcard p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+    ol { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: #d6e0f5; }
+    ol li { margin-bottom: 5px; }
     .note {
-      font-size: 13px;
+      margin-top: 14px;
+      font-size: 12.5px;
       color: var(--muted);
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 11px 13px;
     }
     code.inline {
-      background: #0d1424;
+      background: #0a0f1c;
       border: 1px solid var(--border);
       padding: 1px 6px;
       border-radius: 6px;
@@ -179,8 +346,10 @@
       opacity: 0;
       transition: opacity 0.2s ease;
       pointer-events: none;
+      max-width: calc(100vw - 40px);
     }
     .toast.show { opacity: 1; }
+    .toast.err { color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
   </style>
 </head>
 <body>
@@ -189,11 +358,11 @@
       <div class="brand">
         <div class="logo">LD</div>
         <div>
-          <h1>LanDrop Pairing &amp; Setup</h1>
-          <p class="subtitle">Localhost-only setup page — never accessible from the network</p>
+          <h1>LanDrop Setup</h1>
+          <p class="subtitle">Localhost-only pairing page &mdash; never accessible from the network</p>
         </div>
       </div>
-      <span class="pill">Listening on {{.LANIP}}:{{.Port}}</span>
+      <span class="pill ok">Listening on {{.LANIP}}:{{.Port}}</span>
     </header>
 
     {{if eq .LANIP "127.0.0.1"}}
@@ -202,19 +371,90 @@
     </div>
     {{end}}
 
-    <div class="grid">
-      <section class="card center">
-        <h2>Scan on iPhone</h2>
-        <p class="muted">Opens the Mobile Inbox directly in Safari (add to Home Screen for app-like access).</p>
+    <section class="card">
+      <div class="step-head">
+        <div class="step-title">
+          <span class="step-num" id="step1Num">1</span>
+          <h2>Allow Your iPhone to Reach This PC</h2>
+        </div>
+        <span class="pill" id="fwPill">Checking firewall...</span>
+      </div>
+      <p class="muted" id="fwDesc">
+        Click the button below once and approve the Windows prompt to allow LanDrop on port <code class="inline">{{.Port}}</code> over your <strong>Private</strong> home network only (no PowerShell needed).
+      </p>
+      <div class="actions">
+        <button class="btn-primary" id="fwBtn" type="button">Allow on Private Network</button>
+        <button id="recheckBtn" type="button">Re-check Status</button>
+      </div>
+      <div class="public-box" id="publicWarning">
+        <p><strong>Your network is currently set to &ldquo;Public&rdquo;.</strong> Click the button above to fix both in a single Windows prompt (recommended on a trusted home network), or switch it manually in Network Settings.</p>
+        <div class="actions">
+          <button id="openNetSettingsBtn" type="button">Open Windows Network Settings</button>
+          <button id="recheckPublicBtn" type="button">Re-check</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <div class="step-title">
+          <span class="step-num">2</span>
+          <h2>Scan With Your iPhone Camera</h2>
+        </div>
+        <span class="pill ok">No App Store app needed</span>
+      </div>
+      <div class="qr-layout">
         <div class="qr-box">
           <img src="{{.QRDataURI}}" alt="LanDrop Mobile Inbox QR Code">
         </div>
-        <p class="muted" style="margin-bottom:0">Receive folder:<br><code class="inline">{{.ReceiveDir}}</code></p>
-      </section>
+        <div class="qr-info">
+          <p class="muted" style="margin-bottom:10px">
+            Point your iPhone Camera at this code and tap the link to open LanDrop in Safari.
+          </p>
+          <p class="muted" style="margin-bottom:0">
+            Want it to feel like a native app? In Safari tap <strong>Share &rarr; Add to Home Screen</strong>. You can immediately download files, upload photos, and copy clipboard text both ways.
+          </p>
+          <div class="folder-box">
+            <div>
+              <div style="font-size:11.5px;color:var(--muted);font-weight:600">Files from iPhone are saved to</div>
+              <div class="folder-path">{{.ReceiveDir}}</div>
+            </div>
+            <button id="openDirBtn" type="button">Open Folder</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-      <section class="card">
-        <h2>Connection Details</h2>
+    <section class="card">
+      <h2 style="margin-bottom:4px">Optional Conveniences</h2>
+      <p class="muted" style="margin-bottom:0">Toggle these anytime here or from the LanDrop icon in your Windows system tray.</p>
+      <div class="toggle-list">
+        <div class="toggle-row">
+          <div>
+            <strong>Right-click &rarr; Send to &rarr; LanDrop (iPhone)</strong>
+            <span>Adds a shortcut to Windows Explorer&rsquo;s &ldquo;Send to&rdquo; menu for quick file sharing.</span>
+          </div>
+          <label class="switch" aria-label="Explorer Send To Shortcut">
+            <input type="checkbox" id="sendToToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>Start LanDrop when Windows starts</strong>
+            <span>Runs silently in your system tray automatically after you sign in.</span>
+          </div>
+          <label class="switch" aria-label="Start at Login">
+            <input type="checkbox" id="autoStartToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+    </section>
 
+    <details class="advanced">
+      <summary>Advanced: iOS Shortcuts, Auth Token &amp; API Endpoints</summary>
+      <div class="adv-body">
         <div class="kv">
           <label>Mobile Inbox URL</label>
           <div class="copy-row">
@@ -256,81 +496,216 @@
           </div>
         </div>
 
-        <div class="kv" style="margin-bottom:0">
+        <div class="kv">
           <label>Clipboard Endpoint (GET / POST)</label>
           <div class="copy-row">
             <code class="field" id="clipUrl">{{.BaseURL}}/api/clipboard</code>
             <button type="button" data-copy="clipUrl">Copy</button>
           </div>
         </div>
-      </section>
-    </div>
 
-    <div class="steps-grid">
-      <section class="card">
-        <h2>iOS Shortcut 1: Send to PC</h2>
-        <p class="muted">Pins to your iPhone Share Sheet to send files, photos, videos, links, or text straight to this PC.</p>
-        <ol>
-          <li>Open the <strong>Shortcuts</strong> app on iPhone and tap <strong>+</strong>.</li>
-          <li>Tap the shortcut title &rarr; rename to <strong>Send to PC</strong>.</li>
-          <li>Tap the info (<strong>i</strong>) icon &rarr; enable <strong>Show in Share Sheet</strong>.</li>
-          <li>Set <em>Receive</em> to <strong>Any</strong> (or Images, Media, Files, URLs, Text).</li>
-          <li>Add <strong>Get Contents of URL</strong>:
-            <ul>
-              <li>URL: <code class="inline">{{.BaseURL}}/api/upload</code></li>
-              <li>Method: <strong>POST</strong></li>
-              <li>Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code></li>
-              <li>Request Body: <strong>Form</strong></li>
-              <li>Add field <strong>file</strong> (type <em>File</em>) &rarr; set value to <strong>Shortcut Input</strong></li>
-            </ul>
-          </li>
-          <li><em>Optional for plain text/URLs:</em> Add an <strong>If</strong> block checking if Shortcut Input is Text/URL and send Request Body <strong>File</strong> with Shortcut Input (or Header <code class="inline">Content-Type: text/plain</code>) — LanDrop copies it directly to your Windows clipboard!</li>
-        </ol>
-      </section>
+        <div class="steps-grid">
+          <div class="subcard">
+            <h3>Optional iOS Shortcut 1: Send to PC</h3>
+            <p>Pins to your iPhone Share Sheet to send files, photos, videos, links, or text straight to this PC.</p>
+            <ol>
+              <li>Open <strong>Shortcuts</strong> on iPhone, tap <strong>+</strong>, and name it <strong>Send to PC</strong>.</li>
+              <li>Tap info (<strong>i</strong>) &rarr; enable <strong>Show in Share Sheet</strong>, set <em>Receive</em> to <strong>Any</strong>.</li>
+              <li>Add <strong>Get Contents of URL</strong>:
+                <ul>
+                  <li>URL: <code class="inline">{{.BaseURL}}/api/upload</code></li>
+                  <li>Method: <strong>POST</strong></li>
+                  <li>Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code></li>
+                  <li>Request Body: <strong>Form</strong> &rarr; field <strong>file</strong> (<em>File</em>) = <strong>Shortcut Input</strong></li>
+                </ul>
+              </li>
+              <li><em>For plain text/URLs:</em> send Body <strong>File</strong> with Header <code class="inline">Content-Type: text/plain</code> to copy straight to Windows clipboard.</li>
+            </ol>
+          </div>
 
-      <section class="card">
-        <h2>iOS Shortcut 2: Receive from PC</h2>
-        <p class="muted">Fetches the latest queued file from your PC without opening Safari.</p>
-        <ol>
-          <li>Create a new Shortcut named <strong>Receive from PC</strong>.</li>
-          <li>Add <strong>Get Contents of URL</strong>:
-            <ul>
-              <li>URL: <code class="inline">{{.BaseURL}}/api/outbound</code></li>
-              <li>Method: <strong>GET</strong></li>
-              <li>Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code></li>
-            </ul>
-          </li>
-          <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">items</code>.</li>
-          <li>Add <strong>Get Item from List</strong> &rarr; <strong>First Item</strong>.</li>
-          <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">download_url</code>.</li>
-          <li>Add <strong>Get Contents of URL</strong> &rarr; URL: <strong>Dictionary Value</strong>, Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code>.</li>
-          <li>Add <strong>Save File</strong> (or <strong>Quick Look</strong>) to save/preview the downloaded file on your iPhone.</li>
-        </ol>
-      </section>
-    </div>
+          <div class="subcard">
+            <h3>Optional iOS Shortcut 2: Receive from PC</h3>
+            <p>Fetches the latest queued file from your PC without opening Safari.</p>
+            <ol>
+              <li>Create a Shortcut named <strong>Receive from PC</strong>.</li>
+              <li>Add <strong>Get Contents of URL</strong> (GET <code class="inline">{{.BaseURL}}/api/outbound</code>) with Header <code class="inline">Authorization: Bearer &lt;token&gt;</code>.</li>
+              <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">items</code>.</li>
+              <li>Add <strong>Get Item from List</strong> &rarr; <strong>First Item</strong>.</li>
+              <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">download_url</code>.</li>
+              <li>Add <strong>Get Contents of URL</strong> (URL: <strong>Dictionary Value</strong>, same <code class="inline">Authorization</code> header).</li>
+              <li>Add <strong>Save File</strong> (or <strong>Quick Look</strong>).</li>
+            </ol>
+          </div>
+        </div>
 
-    <div class="note">
-      <strong>Windows Firewall &amp; Stable LAN IP:</strong> Run <code class="inline">setup-firewall.ps1</code> once in PowerShell to open TCP port <code class="inline">{{.Port}}</code> strictly on your <strong>Private</strong> network profile. Consider setting a <strong>DHCP reservation</strong> for this PC in your router settings so <code class="inline">{{.LANIP}}</code> never changes after a reboot. Config file: <code class="inline">{{.ConfigPath}}</code>
-    </div>
+        <div class="note">
+          <strong>Stable LAN IP &amp; Config:</strong> Consider adding a <strong>DHCP reservation</strong> for this PC in your router so <code class="inline">{{.LANIP}}</code> never changes. Config file: <code class="inline">{{.ConfigPath}}</code>
+        </div>
+      </div>
+    </details>
   </div>
 
-  <div id="toast" class="toast">Copied!</div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     (function () {
+      const setupHeaders = { "X-LanDrop-Setup": "1" };
       const toast = document.getElementById("toast");
+      const fwPill = document.getElementById("fwPill");
+      const fwBtn = document.getElementById("fwBtn");
+      const fwDesc = document.getElementById("fwDesc");
+      const step1Num = document.getElementById("step1Num");
+      const publicWarning = document.getElementById("publicWarning");
+      const sendToToggle = document.getElementById("sendToToggle");
+      const autoStartToggle = document.getElementById("autoStartToggle");
       const tokenField = document.getElementById("tokenField");
       const authHeader = document.getElementById("authHeader");
-      const toggleBtn = document.getElementById("toggleTokenBtn");
+      const toggleTokenBtn = document.getElementById("toggleTokenBtn");
       let shown = false;
       let timer = null;
+      let currentNetCat = "Unknown";
 
-      function flash(msg) {
+      function flash(msg, isErr) {
         toast.textContent = msg;
-        toast.classList.add("show");
+        toast.className = "toast show" + (isErr ? " err" : "");
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => toast.classList.remove("show"), 1800);
+        timer = setTimeout(() => { toast.className = "toast"; }, 2600);
       }
+
+      async function apiPost(path, payload) {
+        const opts = {
+          method: "POST",
+          headers: Object.assign({}, setupHeaders)
+        };
+        if (payload !== undefined) {
+          opts.headers["Content-Type"] = "application/json";
+          opts.body = JSON.stringify(payload);
+        }
+        const res = await fetch(path, opts);
+        let data = {};
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        return data;
+      }
+
+      function applyState(state) {
+        const fwOk = !!state.firewall_enabled;
+        const netCat = state.network_category || "Unknown";
+        currentNetCat = netCat;
+
+        if (fwOk && netCat !== "Public") {
+          fwPill.textContent = "Firewall Ready";
+          fwPill.className = "pill ok";
+          step1Num.className = "step-num done";
+          step1Num.textContent = "✓";
+          fwBtn.textContent = "Re-apply Firewall Rule";
+          fwDesc.textContent = "Windows Firewall is allowing LanDrop on your Private network.";
+        } else if (netCat === "Public") {
+          fwPill.textContent = fwOk ? "Switch Network to Private" : "Needs One-Click Setup";
+          fwPill.className = "pill warn";
+          step1Num.className = "step-num";
+          step1Num.textContent = "1";
+          fwBtn.textContent = "Fix Both in One Click (Private Network + Firewall)";
+          fwDesc.textContent = "Approve one Windows prompt to switch this trusted home network to Private and allow LanDrop on port " + (state.port || "") + ".";
+        } else {
+          fwPill.textContent = "Needs One-Click Setup";
+          fwPill.className = "pill warn";
+          step1Num.className = "step-num";
+          step1Num.textContent = "1";
+          fwBtn.textContent = "Allow on Private Network";
+        }
+
+        publicWarning.style.display = (netCat === "Public") ? "block" : "none";
+        sendToToggle.checked = !!state.send_to_installed;
+        autoStartToggle.checked = !!state.auto_start_enabled;
+      }
+
+      async function loadState() {
+        try {
+          const res = await fetch("/api/internal/setup-state");
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const state = await res.json();
+          applyState(state);
+        } catch (err) {
+          fwPill.textContent = "Status unavailable";
+          fwPill.className = "pill";
+        }
+      }
+
+      fwBtn.addEventListener("click", async () => {
+        const prev = fwBtn.textContent;
+        const switchToPrivate = (currentNetCat === "Public");
+        fwBtn.disabled = true;
+        fwBtn.textContent = "Waiting for Windows prompt...";
+        try {
+          await apiPost("/api/internal/firewall", { switch_public_to_private: switchToPrivate });
+          flash(switchToPrivate ? "Switched network to Private and configured firewall!" : "Firewall rule configured for Private networks!");
+          await loadState();
+        } catch (err) {
+          flash(err.message || "Could not update firewall", true);
+          fwBtn.textContent = prev;
+        } finally {
+          fwBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("recheckBtn").addEventListener("click", () => {
+        loadState();
+        flash("Refreshed status");
+      });
+
+      document.getElementById("recheckPublicBtn").addEventListener("click", () => {
+        loadState();
+        flash("Re-checked network profile");
+      });
+
+      document.getElementById("openNetSettingsBtn").addEventListener("click", async () => {
+        try {
+          await apiPost("/api/internal/open-network-settings");
+        } catch (err) {
+          flash(err.message || "Could not open Network Settings", true);
+        }
+      });
+
+      document.getElementById("openDirBtn").addEventListener("click", async () => {
+        try {
+          await apiPost("/api/internal/open-receive-dir");
+        } catch (err) {
+          flash(err.message || "Could not open folder", true);
+        }
+      });
+
+      sendToToggle.addEventListener("change", async () => {
+        const want = sendToToggle.checked;
+        sendToToggle.disabled = true;
+        try {
+          const res = await apiPost("/api/internal/send-to", { enabled: want });
+          sendToToggle.checked = !!res.send_to_installed;
+          flash(want ? "Added to Explorer 'Send to' menu" : "Removed from Explorer 'Send to' menu");
+        } catch (err) {
+          sendToToggle.checked = !want;
+          flash(err.message || "Could not update shortcut", true);
+        } finally {
+          sendToToggle.disabled = false;
+        }
+      });
+
+      autoStartToggle.addEventListener("change", async () => {
+        const want = autoStartToggle.checked;
+        autoStartToggle.disabled = true;
+        try {
+          const res = await apiPost("/api/internal/autostart", { enabled: want });
+          autoStartToggle.checked = !!res.auto_start_enabled;
+          flash(want ? "Start at Login enabled" : "Start at Login disabled");
+        } catch (err) {
+          autoStartToggle.checked = !want;
+          flash(err.message || "Could not update Start at Login", true);
+        } finally {
+          autoStartToggle.disabled = false;
+        }
+      });
 
       function copyText(text) {
         if (navigator.clipboard && window.isSecureContext) {
@@ -348,16 +723,16 @@
         flash("Copied to clipboard!");
       }
 
-      toggleBtn.addEventListener("click", () => {
+      toggleTokenBtn.addEventListener("click", () => {
         shown = !shown;
         if (shown) {
           tokenField.textContent = tokenField.getAttribute("data-secret");
           authHeader.textContent = authHeader.getAttribute("data-secret");
-          toggleBtn.textContent = "Hide";
+          toggleTokenBtn.textContent = "Hide";
         } else {
           tokenField.textContent = "••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••";
           authHeader.textContent = "Bearer ••••••••••••";
-          toggleBtn.textContent = "Show";
+          toggleTokenBtn.textContent = "Show";
         }
       });
 
@@ -373,6 +748,8 @@
           copyText(btn.getAttribute("data-copy-raw") || "");
         });
       });
+
+      loadState();
     })();
   </script>
 </body>

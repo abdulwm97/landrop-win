@@ -86,7 +86,7 @@ func main() {
 	// Single-instance IPC check: forward --send files or open /setup if already running.
 	if isInstanceRunning(cfg.Port) {
 		if len(opts.sendPaths) > 0 {
-			if err := forwardQueueToRunning(cfg.Port, opts.sendPaths); err != nil {
+			if err := forwardQueueToRunning(cfg.Port, cfg.Token, opts.sendPaths); err != nil {
 				fatalError("Failed to queue files in running LanDrop instance: " + err.Error())
 			}
 			return
@@ -103,6 +103,11 @@ func main() {
 		fatalError("Failed to initialize outbound queue: " + err.Error())
 	}
 
+	exePath, err := os.Executable()
+	if err != nil {
+		exePath = os.Args[0]
+	}
+
 	clip := clipboard.New()
 	notif := notify.New()
 	ntfyClient := notify.NewNtfyClient()
@@ -113,6 +118,7 @@ func main() {
 		Clipboard:  clip,
 		Notifier:   notif,
 		Pusher:     ntfyClient,
+		System:     windowsSystemControl{exePath: exePath},
 		LANIPFunc:  netinfo.DetectLANIP,
 		IconPNG:    tray.AppIconPNG(),
 	})
@@ -137,15 +143,13 @@ func main() {
 
 	if len(opts.sendPaths) > 0 {
 		srv.QueueFiles(opts.sendPaths)
-	} else if isFirstRun && !opts.noBrowser {
-		_ = winutil.OpenPathOrURL(fmt.Sprintf("http://127.0.0.1:%d/setup", cfg.Port))
-		cfg.FirstRunCompleted = true
-		_ = config.Save(cfgPath, cfg)
-	}
-
-	exePath, err := os.Executable()
-	if err != nil {
-		exePath = os.Args[0]
+	} else if !opts.noBrowser {
+		maybePromptFirewallSetup(cfg, cfgPath)
+		if isFirstRun {
+			_ = winutil.OpenPathOrURL(fmt.Sprintf("http://127.0.0.1:%d/setup", cfg.Port))
+			cfg.FirstRunCompleted = true
+			_ = config.Save(cfgPath, cfg)
+		}
 	}
 
 	tray.Run(tray.Options{
@@ -173,17 +177,24 @@ func isInstanceRunning(port int) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func forwardQueueToRunning(port int, paths []string) error {
+func forwardQueueToRunning(port int, token string, paths []string) error {
 	payload, err := json.Marshal(map[string][]string{"paths": paths})
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Post(
+	req, err := http.NewRequest(
+		http.MethodPost,
 		fmt.Sprintf("http://127.0.0.1:%d/api/internal/queue", port),
-		"application/json",
 		bytes.NewReader(payload),
 	)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -198,4 +209,86 @@ func fatalError(msg string) {
 	notify.ShowToast("LanDrop — Error", msg, "")
 	fmt.Fprintln(os.Stderr, "LanDrop:", msg)
 	os.Exit(1)
+}
+
+type windowsSystemControl struct {
+	exePath string
+}
+
+func (w windowsSystemControl) CheckFirewall(port int) winutil.FirewallStatus {
+	return winutil.CheckFirewallStatus(port)
+}
+
+func maybePromptFirewallSetup(cfg *config.Config, cfgPath string) {
+	if cfg.FirewallPrompted {
+		return
+	}
+	fw := winutil.CheckFirewallStatus(cfg.Port)
+	cfg.FirewallPrompted = true
+	_ = config.Save(cfgPath, cfg)
+
+	if fw.RuleEnabled && fw.NetworkCategory != "Public" {
+		return
+	}
+
+	switchToPrivate := fw.NetworkCategory == "Public"
+	var msg string
+	if switchToPrivate {
+		msg = fmt.Sprintf(
+			"To let your iPhone connect safely, LanDrop needs to:\n\n"+
+				"  1. Switch your current network from Public to Private\n"+
+				"  2. Allow TCP port %d through Windows Firewall (Private networks only)\n\n"+
+				"Only click Yes if you are on a trusted home network. Continue?",
+			cfg.Port,
+		)
+	} else {
+		msg = fmt.Sprintf(
+			"Allow LanDrop through Windows Firewall on your Private network (TCP port %d) so your iPhone can connect?",
+			cfg.Port,
+		)
+	}
+
+	if !winutil.ConfirmDialog("LanDrop — Network Setup", msg) {
+		return
+	}
+
+	if err := winutil.ConfigureFirewallPrivate(cfg.Port, switchToPrivate); err != nil {
+		notify.ShowToast("LanDrop — Firewall", err.Error(), "")
+		return
+	}
+	notify.ShowToast("LanDrop — Firewall Ready", fmt.Sprintf("Inbound TCP port %d is allowed on Private networks.", cfg.Port), "")
+}
+
+func (w windowsSystemControl) ConfigureFirewall(port int, switchPublicToPrivate bool) error {
+	return winutil.ConfigureFirewallPrivate(port, switchPublicToPrivate)
+}
+
+func (w windowsSystemControl) OpenNetworkSettings() error {
+	return winutil.OpenNetworkSettings()
+}
+
+func (w windowsSystemControl) IsSendToInstalled() bool {
+	return winutil.IsSendToInstalled()
+}
+
+func (w windowsSystemControl) SetSendTo(enabled bool) error {
+	if enabled {
+		return winutil.InstallSendTo(w.exePath)
+	}
+	return winutil.RemoveSendTo()
+}
+
+func (w windowsSystemControl) IsAutoStartEnabled() bool {
+	return winutil.IsAutoStartEnabled()
+}
+
+func (w windowsSystemControl) SetAutoStart(enabled bool) error {
+	return winutil.SetAutoStart(enabled, w.exePath)
+}
+
+func (w windowsSystemControl) OpenReceiveDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return winutil.OpenPathOrURL(dir)
 }

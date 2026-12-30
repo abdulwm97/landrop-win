@@ -66,11 +66,12 @@ func Run(opts Options) {
 
 		autoStart := winutil.IsAutoStartEnabled()
 		mAutoStart := systray.AddMenuItemCheckbox("Start at Login", "Launch LanDrop automatically when signing into Windows", autoStart)
+		mFirewall := systray.AddMenuItem("Configure Windows Firewall (Private)...", "Allow LanDrop on Private networks via Windows Firewall")
 		systray.AddSeparator()
 
 		mQuit := systray.AddMenuItem("Quit", "Exit LanDrop")
 
-		// Refresh displayed LAN URL periodically in case network changes.
+		// Refresh displayed LAN URL and toggle states periodically in case network or /setup changes them.
 		go func() {
 			ticker := time.NewTicker(30 * time.Second)
 			defer ticker.Stop()
@@ -80,6 +81,21 @@ func Run(opts Options) {
 					txt := statusText()
 					mStatus.SetTitle(txt)
 					systray.SetTooltip(txt)
+
+					st := winutil.IsSendToInstalled()
+					mSendTo.SetTitle(sendToLabel(st))
+					if st {
+						mSendTo.Check()
+					} else {
+						mSendTo.Uncheck()
+					}
+
+					as := winutil.IsAutoStartEnabled()
+					if as {
+						mAutoStart.Check()
+					} else {
+						mAutoStart.Uncheck()
+					}
 				case <-stopCh:
 					return
 				}
@@ -143,6 +159,26 @@ func Run(opts Options) {
 						mAutoStart.Uncheck()
 						notify.ShowToast("LanDrop", "Start at Login disabled.", "")
 					}
+				case <-mFirewall.ClickedCh:
+					go func() {
+						fw := winutil.CheckFirewallStatus(opts.Config.Port)
+						switchToPrivate := false
+						if fw.NetworkCategory == "Public" {
+							switchToPrivate = winutil.ConfirmDialog(
+								"LanDrop — Switch Network to Private?",
+								"Your current Windows network is set to Public, which blocks your iPhone.\n\nAlso switch it to Private in the same Administrator prompt?\n(Only click Yes on a trusted home network.)",
+							)
+						}
+						if err := winutil.ConfigureFirewallPrivate(opts.Config.Port, switchToPrivate); err != nil {
+							notify.ShowToast("LanDrop — Firewall", err.Error(), "")
+							return
+						}
+						if switchToPrivate {
+							notify.ShowToast("LanDrop — Ready", fmt.Sprintf("Switched network to Private and allowed TCP port %d.", opts.Config.Port), "")
+						} else {
+							notify.ShowToast("LanDrop — Firewall Ready", fmt.Sprintf("Inbound TCP port %d allowed on Private networks.", opts.Config.Port), "")
+						}
+					}()
 				case <-mQuit.ClickedCh:
 					systray.Quit()
 					return

@@ -9,8 +9,10 @@ LanDrop is designed strictly for **trusted local area networks (LANs)** — such
 - **Bearer Token Authentication:** Every API endpoint (`/api/*`), download route, Web App Manifest, and Mobile Inbox (`/inbox`) requires a cryptographically random 32-byte (64-hex-character) token generated via `crypto/rand` on first run.
 - **Constant-Time Verification:** Tokens are SHA-256 hashed and compared using `crypto/subtle.ConstantTimeCompare` to eliminate timing side-channels regardless of supplied token length.
 - **Localhost-Only Pairing & IPC:**
-  - `GET /setup` (which displays your token and QR code) and `/api/internal/*` (used for single-instance `--send` IPC) strictly verify that the TCP peer IP (`RemoteAddr`) is loopback (`127.0.0.1` or `::1`).
-  - Forwarded headers (`X-Forwarded-For`) and the `Host` header are never trusted for access control.
+  - `GET /setup` (which displays your token and QR code) and `/api/internal/*` strictly verify that **both** the TCP peer IP (`RemoteAddr`) is loopback (`127.0.0.1` or `::1`) **and** the HTTP `Host` header resolves to a loopback hostname (`127.0.0.1`, `localhost`, or `::1`), blocking DNS rebinding attacks.
+  - Forwarded headers (`X-Forwarded-For`) are never trusted for access control.
+  - `POST /api/internal/queue` (used for single-instance `--send` IPC) additionally requires `Authorization: Bearer <token>` so untrusted browser pages cannot queue local file paths via localhost CSRF.
+  - Mutating `/setup` control endpoints (`/api/internal/firewall`, `/api/internal/send-to`, `/api/internal/autostart`, `/api/internal/open-network-settings`, `/api/internal/open-receive-dir`) require the custom `X-LanDrop-Setup: 1` header and validate any present `Origin` header against loopback hosts.
 - **Scoped Windows Firewall Rule:** `setup-firewall.ps1` creates an inbound TCP rule restricted exclusively to `-Profile Private` — never `Public` or `Any`.
 - **Path Traversal & Filename Hardening:**
   - Inbound uploads are streamed directly to disk (`MultipartReader`, no large in-memory buffering).

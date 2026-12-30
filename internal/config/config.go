@@ -29,6 +29,7 @@ type Config struct {
 	NtfyServer        string `json:"ntfy_server"`
 	NtfyToken         string `json:"ntfy_token,omitempty"`
 	FirstRunCompleted bool   `json:"first_run_completed"`
+	FirewallPrompted  bool   `json:"firewall_prompted"`
 }
 
 // GenerateToken returns a cryptographically random 32-byte hex string (64 chars).
@@ -101,6 +102,7 @@ func LoadOrCreate(configPath string) (*Config, bool, error) {
 			NtfyTopic:         "",
 			NtfyServer:        DefaultNtfyServer,
 			FirstRunCompleted: false,
+			FirewallPrompted:  false,
 		}
 		if err := os.MkdirAll(cfg.ReceiveDir, 0o755); err != nil {
 			return nil, false, fmt.Errorf("create receive dir: %w", err)

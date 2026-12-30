@@ -3,8 +3,10 @@
 package winutil
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -29,15 +31,30 @@ const (
 	createNoWindowFlags = 0x08000000
 
 	sendToShortcutName = "LanDrop (iPhone).lnk"
+	firewallRuleName   = "LanDrop (TCP-In)"
 	runRegistryPath    = `Software\Microsoft\Windows\CurrentVersion\Run`
 	runValueName       = "LanDrop"
+
+	mbYesNo         = 0x00000004
+	mbIconQuestion  = 0x00000020
+	mbSetForeground = 0x00010000
+	mbTopmost       = 0x00040000
+	idYes           = 6
 )
+
+// FirewallStatus summarizes whether LanDrop's Private inbound rule is active and the current Windows network profile.
+type FirewallStatus struct {
+	RuleEnabled     bool   `json:"rule_enabled"`
+	NetworkCategory string `json:"network_category"`
+}
 
 var (
 	shell32            = windows.NewLazySystemDLL("shell32.dll")
 	comdlg32           = windows.NewLazySystemDLL("comdlg32.dll")
+	user32             = windows.NewLazySystemDLL("user32.dll")
 	procShellExecuteW  = shell32.NewProc("ShellExecuteW")
 	procGetOpenFileNmW = comdlg32.NewProc("GetOpenFileNameW")
+	procMessageBoxW    = user32.NewProc("MessageBoxW")
 )
 
 type openFileNameW struct {
@@ -260,6 +277,134 @@ func SetAutoStart(enabled bool, exePath string) error {
 		return fmt.Errorf("set Run value: %w", err)
 	}
 	return nil
+}
+
+// CheckFirewallStatus inspects the active Windows network profile and LanDrop's Private TCP inbound rule.
+func CheckFirewallStatus(port int) FirewallStatus {
+	status := FirewallStatus{NetworkCategory: "Unknown"}
+	if port < 1 || port > 65535 {
+		return status
+	}
+
+	ps := fmt.Sprintf(`$ErrorActionPreference = 'SilentlyContinue'
+$cats = @(Get-NetConnectionProfile | Select-Object -ExpandProperty NetworkCategory)
+$cat = 'Unknown'
+if ($cats -contains 'Private') {
+    $cat = 'Private'
+} elseif ($cats -contains 'DomainAuthenticated') {
+    $cat = 'DomainAuthenticated'
+} elseif ($cats -contains 'Public') {
+    $cat = 'Public'
+}
+$ruleOk = $false
+$rules = @(Get-NetFirewallRule -DisplayName '%s' | Where-Object {
+    $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and ($_.Profile.ToString() -match 'Private')
+})
+foreach ($r in $rules) {
+    $pf = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $r
+    if ($pf -and $pf.Protocol -eq 'TCP' -and (@($pf.LocalPort) -contains '%d')) {
+        $ruleOk = $true
+        break
+    }
+}
+@{ rule_enabled = $ruleOk; network_category = $cat } | ConvertTo-Json -Compress`,
+		escapePSString(firewallRuleName),
+		port,
+	)
+
+	encoded := encodePSBase64(ps)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "powershell.exe",
+		"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded,
+	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: createNoWindowFlags,
+	}
+	output, err := cmd.Output()
+	if err != nil {
+		return status
+	}
+	output = bytes.TrimSpace(bytes.TrimPrefix(output, []byte{0xEF, 0xBB, 0xBF}))
+	var parsed FirewallStatus
+	if err := json.Unmarshal(output, &parsed); err != nil {
+		return status
+	}
+	if parsed.NetworkCategory == "" {
+		parsed.NetworkCategory = "Unknown"
+	}
+	return parsed
+}
+
+// ConfirmDialog shows a native topmost Windows Yes/No dialog and returns true if the user clicks Yes.
+func ConfirmDialog(title, message string) bool {
+	titlePtr, err := windows.UTF16PtrFromString(title)
+	if err != nil {
+		return false
+	}
+	msgPtr, err := windows.UTF16PtrFromString(message)
+	if err != nil {
+		return false
+	}
+	flags := uintptr(mbYesNo | mbIconQuestion | mbSetForeground | mbTopmost)
+	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), flags)
+	return r == idYes
+}
+
+// ConfigureFirewallPrivate elevates once via UAC to create an inbound TCP firewall rule strictly on the Private profile.
+// When switchPublicToPrivate is true, it also switches currently Public network profiles to Private in the same elevation.
+func ConfigureFirewallPrivate(port int, switchPublicToPrivate bool) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("invalid port %d", port)
+	}
+
+	switchBlock := ""
+	if switchPublicToPrivate {
+		switchBlock = "Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq 'Public' } | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue\n"
+	}
+
+	innerPS := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+%sGet-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName '%s' -Description 'Allows LAN transfers between this PC and iPhone on Private networks only.' -Direction Inbound -Action Allow -Protocol TCP -LocalPort %d -Profile Private -Enabled True | Out-Null`,
+		switchBlock,
+		escapePSString(firewallRuleName),
+		escapePSString(firewallRuleName),
+		port,
+	)
+	innerEncoded := encodePSBase64(innerPS)
+
+	outerPS := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+try {
+    $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand','%s')
+    exit $p.ExitCode
+} catch {
+    exit 1223
+}`,
+		innerEncoded,
+	)
+	outerEncoded := encodePSBase64(outerPS)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "powershell.exe",
+		"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", outerEncoded,
+	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: createNoWindowFlags,
+	}
+	if err := cmd.Run(); err != nil {
+		return errors.New("administrator permission was cancelled or firewall update failed")
+	}
+	return nil
+}
+
+// OpenNetworkSettings opens the Windows Network & Internet settings page.
+func OpenNetworkSettings() error {
+	return OpenPathOrURL("ms-settings:network")
 }
 
 func escapePSString(s string) string {

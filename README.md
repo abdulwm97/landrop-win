@@ -20,13 +20,16 @@ LanDrop compiles to a single standalone Windows `.exe` with zero runtime depende
 
 ---
 
-## Quick Start
+## Quick Start (2 Steps)
 
-1. Download `landrop-windows-amd64.exe` (or `landrop-windows-arm64.exe` for Windows on ARM) from GitHub Releases, or build it from source.
-2. Run `landrop.exe`. On first run, it silently starts in the Windows system tray and opens the localhost-only pairing page (`http://127.0.0.1:8787/setup`) in your browser.
-3. Run the Windows Firewall script (see below) so your iPhone can reach your PC over your private home network.
-4. Scan the QR code on `/setup` with your iPhone Camera to open your **Mobile Inbox**. Optionally tap **Share → Add to Home Screen** in Safari.
-5. Right-click the LanDrop tray icon to toggle **Explorer "Send To" Shortcut** and **Start at Login**.
+1. Download `landrop-windows-amd64.exe` (or `landrop-windows-arm64.exe` for Windows on ARM) from GitHub Releases, or build it from source, and double-click it.
+   - On first launch, LanDrop checks Windows Firewall and pops a single **Yes/No** confirmation followed by a Windows Administrator prompt to allow TCP port `8787` on **Private** networks (and, if your trusted home network is currently set to **Public**, switches it to **Private** in the same prompt).
+   - It then runs silently in the system tray and opens `http://127.0.0.1:8787/setup` already showing **Firewall Ready**.
+2. Scan the QR code with your iPhone Camera to open the **Mobile Inbox** in Safari. Optionally tap **Share → Add to Home Screen** to pin it like an app — no App Store download required.
+
+*(If you clicked **No** on the first popup, you can still run the same single-prompt setup anytime from Step 1 on `/setup` or from the tray menu.)*
+
+Right below the QR code, you can toggle **Explorer "Send to"** and **Start at Login** with one click. Everything else (iOS Shortcuts, auth token, raw API endpoints, and `ntfy` push notifications) is optional and tucked under **Advanced**.
 
 ### System Tray Menu
 
@@ -37,13 +40,14 @@ LanDrop compiles to a single standalone Windows `.exe` with zero runtime depende
 - **Push Clipboard to iPhone**
 - **Install / Remove Explorer "Send To" Shortcut**
 - **Start at Login**
+- **Configure Windows Firewall (Private)...**
 - **Quit**
 
 ---
 
-## Windows Firewall Setup (`Private` Profile Only)
+## Optional CLI Firewall Scripts (`Private` Profile Only)
 
-Run `setup-firewall.ps1` once in PowerShell (it automatically prompts for Administrator elevation if needed):
+The easiest way to configure Windows Firewall is the **Allow on Private Network** button on `/setup`. If you prefer running scripts manually from PowerShell (for example, in automated setups), run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup-firewall.ps1
@@ -63,9 +67,9 @@ powershell -ExecutionPolicy Bypass -File .\remove-firewall.ps1
 
 ---
 
-## iOS Shortcuts Setup
+## Optional: iOS Shortcuts Setup
 
-Your exact LAN URL and auth token are displayed on the localhost-only `/setup` page.
+You don't need Shortcuts to use LanDrop — scanning the QR code for the **Mobile Inbox** already gives you full two-way file and clipboard transfer. For power users who want Share Sheet integration, your exact LAN URL and auth token are inside the collapsed **Advanced** section on `/setup`.
 
 ### Shortcut 1: Send to PC (iPhone → PC)
 
