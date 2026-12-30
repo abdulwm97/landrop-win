@@ -469,7 +469,7 @@
       <div class="meta-bar">
         <label for="deviceNameInput">PC Name</label>
         <input class="text-input" id="deviceNameInput" type="text" maxlength="40" value="{{.DeviceName}}" placeholder="e.g. Home PC or Work Laptop">
-        <button id="saveNameBtn" type="button">Save Name</button>
+        <span style="font-size:11.5px;color:var(--muted)">Auto-saves</span>
       </div>
       <div class="meta-bar">
         <label>Downloads Folder</label>
@@ -527,7 +527,6 @@
           </div>
           <div class="actions">
             <button id="ntfyGenBtn" type="button">Generate Topic</button>
-            <button class="btn-primary" id="ntfySaveBtn" type="button">Save</button>
             <button id="ntfyCopyBtn" type="button">Copy</button>
             <button id="ntfyDisableBtn" type="button">Off</button>
           </div>
@@ -679,13 +678,11 @@
       const sendToToggle = document.getElementById("sendToToggle");
       const autoStartToggle = document.getElementById("autoStartToggle");
       const deviceNameInput = document.getElementById("deviceNameInput");
-      const saveNameBtn = document.getElementById("saveNameBtn");
       const shortcutCardTitle = document.getElementById("shortcutCardTitle");
       const shortcutNameHint = document.getElementById("shortcutNameHint");
       const ntfyPill = document.getElementById("ntfyPill");
       const ntfyTopicInput = document.getElementById("ntfyTopicInput");
       const ntfyGenBtn = document.getElementById("ntfyGenBtn");
-      const ntfySaveBtn = document.getElementById("ntfySaveBtn");
       const ntfyCopyBtn = document.getElementById("ntfyCopyBtn");
       const ntfyTestBtn = document.getElementById("ntfyTestBtn");
       const ntfyDisableBtn = document.getElementById("ntfyDisableBtn");
@@ -698,6 +695,8 @@
       let currentNtfyServer = "https://ntfy.sh";
       let currentLanIP = {{.LANIP}};
       let currentPort = {{.Port}};
+      let savedDeviceName = deviceNameInput.value.trim();
+      let savedNtfyTopic = "";
 
       function flash(msg, isErr) {
         toast.textContent = msg;
@@ -726,6 +725,7 @@
 
       function applyDeviceName(name) {
         const dn = name || "Windows PC";
+        savedDeviceName = dn;
         deviceNameInput.value = dn;
         headerPill.textContent = dn + " • " + currentLanIP + ":" + currentPort;
         shortcutCardTitle.textContent = "iPhone → PC (Send to " + dn + ")";
@@ -770,8 +770,9 @@
       }
 
       function applyNtfyState(topic) {
-        ntfyTopicInput.value = topic || "";
-        if (topic) {
+        savedNtfyTopic = topic || "";
+        ntfyTopicInput.value = savedNtfyTopic;
+        if (savedNtfyTopic) {
           ntfyPill.textContent = "Active";
           ntfyPill.className = "pill ok";
           ntfyTestBtn.disabled = false;
@@ -810,16 +811,24 @@
         return res;
       }
 
-      saveNameBtn.addEventListener("click", async () => {
-        saveNameBtn.disabled = true;
+      async function commitDeviceName() {
+        const next = deviceNameInput.value.trim();
+        if (next === savedDeviceName) return;
         try {
-          const res = await apiPost("/api/internal/device-name", { device_name: deviceNameInput.value });
+          const res = await apiPost("/api/internal/device-name", { device_name: next });
           applyDeviceName(res.device_name);
           flash("Saved PC name: " + res.device_name);
         } catch (err) {
+          deviceNameInput.value = savedDeviceName;
           flash(err.message || "Could not save PC name", true);
-        } finally {
-          saveNameBtn.disabled = false;
+        }
+      }
+
+      deviceNameInput.addEventListener("blur", commitDeviceName);
+      deviceNameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          deviceNameInput.blur();
         }
       });
 
@@ -836,16 +845,23 @@
         }
       });
 
-      ntfySaveBtn.addEventListener("click", async () => {
+      async function commitNtfyTopic() {
         const topic = ntfyTopicInput.value.trim();
-        ntfySaveBtn.disabled = true;
+        if (topic === savedNtfyTopic) return;
         try {
           await saveNtfyTopic(topic);
           flash(topic ? "Saved ntfy topic!" : "ntfy push disabled");
         } catch (err) {
+          ntfyTopicInput.value = savedNtfyTopic;
           flash(err.message || "Invalid topic", true);
-        } finally {
-          ntfySaveBtn.disabled = false;
+        }
+      }
+
+      ntfyTopicInput.addEventListener("blur", commitNtfyTopic);
+      ntfyTopicInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          ntfyTopicInput.blur();
         }
       });
 
