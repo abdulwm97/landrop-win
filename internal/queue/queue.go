@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -258,6 +259,7 @@ func (q *Queue) load() error {
 	if err != nil {
 		return fmt.Errorf("read queue: %w", err)
 	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	if len(data) == 0 {
 		return nil
 	}

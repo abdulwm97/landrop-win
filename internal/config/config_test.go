@@ -99,6 +99,27 @@ func TestLoadOrCreateRecoversInvalidFields(t *testing.T) {
 	}
 }
 
+func TestLoadOrCreateStripsUTF8BOM(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	receiveDir := filepath.Join(dir, "received")
+	raw := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"port": 9191, "token": "abc123", "receive_dir": "`+filepath.ToSlash(receiveDir)+`", "expiry_hours": 12, "ntfy_server": "https://ntfy.sh", "first_run_completed": true}`)...)
+	if err := os.WriteFile(cfgPath, raw, 0o600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	cfg, firstRun, err := LoadOrCreate(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadOrCreate failed on BOM-prefixed JSON: %v", err)
+	}
+	if firstRun {
+		t.Fatalf("expected firstRun=false")
+	}
+	if cfg.Port != 9191 || cfg.Token != "abc123" || cfg.ExpiryHours != 12 {
+		t.Fatalf("unexpected config loaded from BOM file: %+v", cfg)
+	}
+}
+
 func TestResolveConfigPathCustom(t *testing.T) {
 	dir := t.TempDir()
 	custom := filepath.Join(dir, "custom.json")

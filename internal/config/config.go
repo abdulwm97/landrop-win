@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -112,6 +113,8 @@ func LoadOrCreate(configPath string) (*Config, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("read config: %w", err)
 	}
+
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
