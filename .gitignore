@@ -1,0 +1,29 @@
+# Local config, secrets & queue state
+config.json
+queue.json
+.env
+.env.*
+
+# Binaries & build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+dist/
+bin/
+SHA256SUMS.txt
+
+# Logs & coverage
+*.log
+coverage.out
+
+# OS & editor temp files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp
+*~

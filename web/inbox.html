@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="LanDrop">
+  <meta name="theme-color" content="#0b0f19">
+  <title>LanDrop — Mobile Inbox</title>
+  <link rel="manifest" href="/manifest.json?token={{.Token}}">
+  <link rel="apple-touch-icon" href="/icon.png?token={{.Token}}">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --card-2: #1a2338;
+      --border: #25314d;
+      --text: #e8eefc;
+      --muted: #93a4c4;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --ok: #34d399;
+      --danger: #f87171;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 28px);
+      line-height: 1.45;
+    }
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 2px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      letter-spacing: -0.5px;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.25);
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+      display: inline-block;
+    }
+    .dot.offline { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.1px; }
+    .badge {
+      font-size: 11px;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    button:active, .btn:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      border-color: transparent;
+      color: #04101b;
+    }
+    .btn-sm { padding: 7px 11px; font-size: 13px; border-radius: 10px; }
+    .btn-danger {
+      color: #fecaca;
+      border-color: rgba(248, 113, 113, 0.35);
+      background: rgba(248, 113, 113, 0.1);
+    }
+    .file-list { display: flex; flex-direction: column; gap: 10px; }
+    .file-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .file-name {
+      font-size: 15px;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .file-meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      align-items: center;
+    }
+    .file-actions { display: flex; gap: 8px; }
+    .file-actions .btn-primary { flex: 1; }
+    .empty {
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+      padding: 18px 8px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+    .clip-box {
+      background: #0a0f1c;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 180px;
+      overflow-y: auto;
+      color: #dbeafe;
+      margin-bottom: 10px;
+      min-height: 48px;
+    }
+    .row { display: flex; gap: 8px; }
+    .row > .grow { flex: 1; }
+    textarea {
+      width: 100%;
+      min-height: 82px;
+      resize: vertical;
+      background: #0a0f1c;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      padding: 11px 12px;
+      font-size: 15px;
+      font-family: inherit;
+      margin-bottom: 10px;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    .upload-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 20px 14px;
+      border: 1.5px dashed #385180;
+      border-radius: 14px;
+      background: rgba(56, 189, 248, 0.04);
+      cursor: pointer;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+    .upload-label strong { font-size: 15px; color: var(--accent); }
+    .upload-label span { font-size: 12px; color: var(--muted); }
+    input[type="file"] { display: none; }
+    .progress-wrap {
+      display: none;
+      margin: -4px 0 12px;
+    }
+    .progress-track {
+      height: 8px;
+      background: #0a0f1c;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #60a5fa);
+      transition: width 0.12s ease;
+    }
+    .progress-text {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+      text-align: right;
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom) + 18px);
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: calc(100vw - 28px);
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.err { border-color: rgba(248, 113, 113, 0.55); color: #fecaca; }
+    .toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">LD</div>
+        <div>
+          <h1>LanDrop</h1>
+          <div class="sub"><span id="statusDot" class="dot"></span><span id="statusText">Connected on LAN</span></div>
+        </div>
+      </div>
+      <button class="btn-sm" id="refreshAllBtn" type="button">Refresh</button>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>From PC</h2>
+        <span class="badge" id="fileCount">0 files</span>
+      </div>
+      <div id="fileList" class="file-list">
+        <div class="empty">Loading staged files...</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>PC Clipboard</h2>
+        <button class="btn-sm" id="refreshClipBtn" type="button">Refresh</button>
+      </div>
+      <div id="clipBox" class="clip-box">Loading clipboard...</div>
+      <div class="row">
+        <button class="btn-primary grow" id="copyClipBtn" type="button">Copy to iPhone</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Send to PC</h2>
+        <span class="badge">Upload or Clipboard</span>
+      </div>
+      <label class="upload-label" for="fileInput">
+        <strong>Tap to choose file(s) or media</strong>
+        <span>Streamed straight to PC Downloads\LanDrop</span>
+      </label>
+      <input id="fileInput" type="file" multiple>
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+        <div id="progressText" class="progress-text">0%</div>
+      </div>
+
+      <textarea id="sendTextInput" placeholder="Paste text or a link to send to PC clipboard..."></textarea>
+      <button class="btn-primary" style="width:100%" id="sendClipBtn" type="button">Send to PC Clipboard</button>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const TOKEN = {{.Token}};
+      let currentClipText = "";
+      let toastTimer = null;
+
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const fileCount = document.getElementById("fileCount");
+      const fileList = document.getElementById("fileList");
+      const clipBox = document.getElementById("clipBox");
+      const fileInput = document.getElementById("fileInput");
+      const progressWrap = document.getElementById("progressWrap");
+      const progressBar = document.getElementById("progressBar");
+      const progressText = document.getElementById("progressText");
+      const sendTextInput = document.getElementById("sendTextInput");
+      const toastEl = document.getElementById("toast");
+
+      function authHeaders(extra) {
+        return Object.assign({ "Authorization": "Bearer " + TOKEN }, extra || {});
+      }
+
+      function showToast(msg, kind) {
+        toastEl.textContent = msg;
+        toastEl.className = "toast show" + (kind ? " " + kind : "");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.className = "toast"; }, 2600);
+      }
+
+      function setOnline(online) {
+        if (online) {
+          statusDot.className = "dot";
+          statusText.textContent = "Connected on LAN";
+        } else {
+          statusDot.className = "dot offline";
+          statusText.textContent = "Reconnecting...";
+        }
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        const units = ["KB", "MB", "GB", "TB"];
+        let v = bytes;
+        for (const u of units) {
+          v /= 1024;
+          if (v < 1024 || u === "TB") return v.toFixed(v >= 100 ? 0 : 1) + " " + u;
+        }
+        return bytes + " B";
+      }
+
+      function formatRemaining(iso) {
+        const ms = new Date(iso).getTime() - Date.now();
+        if (isNaN(ms) || ms <= 0) return "Expiring";
+        const mins = Math.floor(ms / 60000);
+        if (mins < 60) return mins + "m left";
+        const hrs = Math.floor(mins / 60);
+        return hrs + "h left";
+      }
+
+      function escapeHTML(s) {
+        return String(s).replace(/[&<>"']/g, c => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+      }
+
+      async function loadFiles() {
+        try {
+          const res = await fetch("/api/outbound", { headers: authHeaders() });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          setOnline(true);
+          const items = Array.isArray(data.items) ? data.items : [];
+          fileCount.textContent = items.length + (items.length === 1 ? " file" : " files");
+          if (items.length === 0) {
+            fileList.innerHTML = '<div class="empty">No files queued on PC.<br>Right-click a file on Windows &rarr; Send to &rarr; LanDrop.</div>';
+            return;
+          }
+          fileList.innerHTML = items.map(it => {
+            const dlHref = it.download_path + "?token=" + encodeURIComponent(TOKEN);
+            const downloads = it.download_count === 1 ? "1 download" : it.download_count + " downloads";
+            return (
+              '<div class="file-item">' +
+                '<div class="file-name">' + escapeHTML(it.name) + '</div>' +
+                '<div class="file-meta">' +
+                  '<span class="badge">' + escapeHTML(it.mime_type || "file") + '</span>' +
+                  '<span>' + escapeHTML(formatBytes(it.size || 0)) + '</span>' +
+                  '<span>' + escapeHTML(formatRemaining(it.expires_at)) + '</span>' +
+                  '<span>' + escapeHTML(downloads) + '</span>' +
+                '</div>' +
+                '<div class="file-actions">' +
+                  '<a class="btn btn-primary btn-sm" href="' + escapeHTML(dlHref) + '" download="' + escapeHTML(it.name) + '">Download</a>' +
+                  '<button class="btn-danger btn-sm" type="button" data-remove="' + escapeHTML(it.id) + '">Remove</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join("");
+
+          fileList.querySelectorAll("[data-remove]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+              const id = btn.getAttribute("data-remove");
+              btn.disabled = true;
+              try {
+                const r = await fetch("/api/outbound/" + encodeURIComponent(id), {
+                  method: "DELETE",
+                  headers: authHeaders()
+                });
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                showToast("Removed from queue", "ok");
+                await loadFiles();
+              } catch (err) {
+                showToast("Failed to remove: " + err.message, "err");
+                btn.disabled = false;
+              }
+            });
+          });
+        } catch (err) {
+          setOnline(false);
+        }
+      }
+
+      async function loadClipboard() {
+        try {
+          const res = await fetch("/api/clipboard", { headers: authHeaders() });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          setOnline(true);
+          currentClipText = data.text || "";
+          clipBox.textContent = currentClipText || "(Clipboard is empty)";
+        } catch (err) {
+          setOnline(false);
+        }
+      }
+
+      async function copyToClipboard(text) {
+        if (!text) {
+          showToast("Clipboard is empty", "err");
+          return;
+        }
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            showToast("Copied to iPhone clipboard", "ok");
+            return;
+          }
+        } catch (_) {}
+
+        // Reliable iOS Safari fallback over plain HTTP LAN.
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-1000px";
+        ta.style.left = "-1000px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (_) {}
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast("Copied to iPhone clipboard", "ok");
+        } else {
+          showToast("Select text above to copy manually", "err");
+        }
+      }
+
+      function uploadFiles(files) {
+        if (!files || files.length === 0) return;
+        const fd = new FormData();
+        for (const f of files) {
+          fd.append("file", f, f.name);
+        }
+        progressWrap.style.display = "block";
+        progressBar.style.width = "0%";
+        progressText.textContent = "0%";
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/upload", true);
+        xhr.setRequestHeader("Authorization", "Bearer " + TOKEN);
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            progressBar.style.width = pct + "%";
+            progressText.textContent = pct + "%";
+          }
+        };
+        xhr.onload = function () {
+          fileInput.value = "";
+          setTimeout(() => { progressWrap.style.display = "none"; }, 800);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const res = JSON.parse(xhr.responseText);
+              const count = (res.saved || []).length;
+              showToast("Sent " + count + (count === 1 ? " file" : " files") + " to PC", "ok");
+            } catch (_) {
+              showToast("Sent to PC", "ok");
+            }
+          } else {
+            showToast("Upload failed (HTTP " + xhr.status + ")", "err");
+          }
+        };
+        xhr.onerror = function () {
+          fileInput.value = "";
+          progressWrap.style.display = "none";
+          showToast("Network error during upload", "err");
+        };
+        xhr.send(fd);
+      }
+
+      async function sendClipboard() {
+        const text = sendTextInput.value;
+        if (!text.trim()) {
+          showToast("Enter text or a link first", "err");
+          return;
+        }
+        try {
+          const res = await fetch("/api/clipboard", {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ text: text })
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          sendTextInput.value = "";
+          showToast("Copied to PC clipboard", "ok");
+          await loadClipboard();
+        } catch (err) {
+          showToast("Failed: " + err.message, "err");
+        }
+      }
+
+      document.getElementById("refreshAllBtn").addEventListener("click", () => { loadFiles(); loadClipboard(); });
+      document.getElementById("refreshClipBtn").addEventListener("click", loadClipboard);
+      document.getElementById("copyClipBtn").addEventListener("click", () => copyToClipboard(currentClipText));
+      document.getElementById("sendClipBtn").addEventListener("click", sendClipboard);
+      fileInput.addEventListener("change", () => uploadFiles(fileInput.files));
+
+      loadFiles();
+      loadClipboard();
+      setInterval(loadFiles, 5000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LanDrop — Pair iPhone & Setup</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --card-2: #0d1424;
+      --border: #25314d;
+      --text: #e8eefc;
+      --muted: #93a4c4;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --warn: #fbbf24;
+      --ok: #34d399;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 28px 18px 48px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; color: #fff;
+    }
+    h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
+    .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .pill {
+      font-size: 12px; font-weight: 600;
+      color: var(--ok);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      padding: 5px 12px; border-radius: 999px;
+    }
+    .warn-banner {
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      color: #fde68a;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -0.2px; }
+    h3 { margin: 14px 0 6px; font-size: 14px; color: var(--accent); }
+    p.muted { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .qr-box {
+      background: #fff;
+      padding: 12px;
+      border-radius: 14px;
+      display: inline-block;
+      margin: 6px 0 12px;
+    }
+    .qr-box img { display: block; width: 224px; height: 224px; }
+    .center { text-align: center; }
+    .kv {
+      margin-bottom: 12px;
+    }
+    .kv label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .copy-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    code.field {
+      flex: 1;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      color: #dbeafe;
+      word-break: break-all;
+      display: flex;
+      align-items: center;
+    }
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #1b253d;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover { border-color: var(--accent); }
+    ol {
+      margin: 6px 0 0;
+      padding-left: 20px;
+      font-size: 13.5px;
+      color: #d6e0f5;
+    }
+    ol li { margin-bottom: 6px; }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 780px) {
+      .steps-grid { grid-template-columns: 1fr; }
+    }
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    code.inline {
+      background: #0d1424;
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #0f172a;
+      color: #a7f3d0;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">LD</div>
+        <div>
+          <h1>LanDrop Pairing &amp; Setup</h1>
+          <p class="subtitle">Localhost-only setup page — never accessible from the network</p>
+        </div>
+      </div>
+      <span class="pill">Listening on {{.LANIP}}:{{.Port}}</span>
+    </header>
+
+    {{if eq .LANIP "127.0.0.1"}}
+    <div class="warn-banner">
+      <strong>No active LAN IPv4 adapter detected.</strong> LanDrop fell back to <code class="inline">127.0.0.1</code>. Connect your PC to Ethernet or Wi-Fi and refresh this page to generate a scannable QR code.
+    </div>
+    {{end}}
+
+    <div class="grid">
+      <section class="card center">
+        <h2>Scan on iPhone</h2>
+        <p class="muted">Opens the Mobile Inbox directly in Safari (add to Home Screen for app-like access).</p>
+        <div class="qr-box">
+          <img src="{{.QRDataURI}}" alt="LanDrop Mobile Inbox QR Code">
+        </div>
+        <p class="muted" style="margin-bottom:0">Receive folder:<br><code class="inline">{{.ReceiveDir}}</code></p>
+      </section>
+
+      <section class="card">
+        <h2>Connection Details</h2>
+
+        <div class="kv">
+          <label>Mobile Inbox URL</label>
+          <div class="copy-row">
+            <code class="field" id="inboxUrl">{{.InboxURL}}</code>
+            <button type="button" data-copy="inboxUrl">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv">
+          <label>Auth Token (keep private)</label>
+          <div class="copy-row">
+            <code class="field" id="tokenField" data-secret="{{.Token}}">••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••</code>
+            <button type="button" id="toggleTokenBtn">Show</button>
+            <button type="button" data-copy-raw="{{.Token}}">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv">
+          <label>Authorization Header (for iOS Shortcuts)</label>
+          <div class="copy-row">
+            <code class="field" id="authHeader" data-secret="Bearer {{.Token}}">Bearer ••••••••••••</code>
+            <button type="button" data-copy-raw="Bearer {{.Token}}">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv">
+          <label>Upload Endpoint (POST)</label>
+          <div class="copy-row">
+            <code class="field" id="uploadUrl">{{.BaseURL}}/api/upload</code>
+            <button type="button" data-copy="uploadUrl">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv">
+          <label>Outbound List Endpoint (GET)</label>
+          <div class="copy-row">
+            <code class="field" id="outboundUrl">{{.BaseURL}}/api/outbound</code>
+            <button type="button" data-copy="outboundUrl">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv" style="margin-bottom:0">
+          <label>Clipboard Endpoint (GET / POST)</label>
+          <div class="copy-row">
+            <code class="field" id="clipUrl">{{.BaseURL}}/api/clipboard</code>
+            <button type="button" data-copy="clipUrl">Copy</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="steps-grid">
+      <section class="card">
+        <h2>iOS Shortcut 1: Send to PC</h2>
+        <p class="muted">Pins to your iPhone Share Sheet to send files, photos, videos, links, or text straight to this PC.</p>
+        <ol>
+          <li>Open the <strong>Shortcuts</strong> app on iPhone and tap <strong>+</strong>.</li>
+          <li>Tap the shortcut title &rarr; rename to <strong>Send to PC</strong>.</li>
+          <li>Tap the info (<strong>i</strong>) icon &rarr; enable <strong>Show in Share Sheet</strong>.</li>
+          <li>Set <em>Receive</em> to <strong>Any</strong> (or Images, Media, Files, URLs, Text).</li>
+          <li>Add <strong>Get Contents of URL</strong>:
+            <ul>
+              <li>URL: <code class="inline">{{.BaseURL}}/api/upload</code></li>
+              <li>Method: <strong>POST</strong></li>
+              <li>Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code></li>
+              <li>Request Body: <strong>Form</strong></li>
+              <li>Add field <strong>file</strong> (type <em>File</em>) &rarr; set value to <strong>Shortcut Input</strong></li>
+            </ul>
+          </li>
+          <li><em>Optional for plain text/URLs:</em> Add an <strong>If</strong> block checking if Shortcut Input is Text/URL and send Request Body <strong>File</strong> with Shortcut Input (or Header <code class="inline">Content-Type: text/plain</code>) — LanDrop copies it directly to your Windows clipboard!</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>iOS Shortcut 2: Receive from PC</h2>
+        <p class="muted">Fetches the latest queued file from your PC without opening Safari.</p>
+        <ol>
+          <li>Create a new Shortcut named <strong>Receive from PC</strong>.</li>
+          <li>Add <strong>Get Contents of URL</strong>:
+            <ul>
+              <li>URL: <code class="inline">{{.BaseURL}}/api/outbound</code></li>
+              <li>Method: <strong>GET</strong></li>
+              <li>Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code></li>
+            </ul>
+          </li>
+          <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">items</code>.</li>
+          <li>Add <strong>Get Item from List</strong> &rarr; <strong>First Item</strong>.</li>
+          <li>Add <strong>Get Dictionary Value</strong> &rarr; key <code class="inline">download_url</code>.</li>
+          <li>Add <strong>Get Contents of URL</strong> &rarr; URL: <strong>Dictionary Value</strong>, Header: <code class="inline">Authorization</code> = <code class="inline">Bearer &lt;token&gt;</code>.</li>
+          <li>Add <strong>Save File</strong> (or <strong>Quick Look</strong>) to save/preview the downloaded file on your iPhone.</li>
+        </ol>
+      </section>
+    </div>
+
+    <div class="note">
+      <strong>Windows Firewall &amp; Stable LAN IP:</strong> Run <code class="inline">setup-firewall.ps1</code> once in PowerShell to open TCP port <code class="inline">{{.Port}}</code> strictly on your <strong>Private</strong> network profile. Consider setting a <strong>DHCP reservation</strong> for this PC in your router settings so <code class="inline">{{.LANIP}}</code> never changes after a reboot. Config file: <code class="inline">{{.ConfigPath}}</code>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Copied!</div>
+
+  <script>
+    (function () {
+      const toast = document.getElementById("toast");
+      const tokenField = document.getElementById("tokenField");
+      const authHeader = document.getElementById("authHeader");
+      const toggleBtn = document.getElementById("toggleTokenBtn");
+      let shown = false;
+      let timer = null;
+
+      function flash(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove("show"), 1800);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => flash("Copied to clipboard!"));
+          return;
+        }
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        flash("Copied to clipboard!");
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        shown = !shown;
+        if (shown) {
+          tokenField.textContent = tokenField.getAttribute("data-secret");
+          authHeader.textContent = authHeader.getAttribute("data-secret");
+          toggleBtn.textContent = "Hide";
+        } else {
+          tokenField.textContent = "••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••";
+          authHeader.textContent = "Bearer ••••••••••••";
+          toggleBtn.textContent = "Show";
+        }
+      });
+
+      document.querySelectorAll("[data-copy]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const el = document.getElementById(btn.getAttribute("data-copy"));
+          if (el) copyText(el.textContent.trim());
+        });
+      });
+
+      document.querySelectorAll("[data-copy-raw]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          copyText(btn.getAttribute("data-copy-raw") || "");
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
