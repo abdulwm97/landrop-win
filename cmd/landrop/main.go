@@ -182,6 +182,10 @@ func main() {
 	if len(opts.sendPaths) > 0 {
 		srv.QueueFiles(opts.sendPaths)
 	} else if !opts.noBrowser {
+		if isFirstRun {
+			// Enable Explorer right-click integration out of the box (reversible anytime on /setup or tray).
+			_ = winutil.InstallExplorerIntegration(exePath)
+		}
 		maybePromptFirewallSetup(cfg, cfgPath)
 		_ = winutil.OpenPathOrURL(fmt.Sprintf("http://127.0.0.1:%d/setup", cfg.Port))
 		if isFirstRun {

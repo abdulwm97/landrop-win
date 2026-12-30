@@ -131,6 +131,7 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("POST /api/internal/autostart", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalAutoStart))))
 	s.mux.Handle("POST /api/internal/ntfy", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfy))))
 	s.mux.Handle("POST /api/internal/ntfy-test", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfyTest))))
+	s.mux.Handle("POST /api/internal/device-name", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalDeviceName))))
 
 	// Authenticated LAN endpoints.
 	s.mux.Handle("GET /inbox", s.requireAuth(http.HandlerFunc(s.handleInbox)))
@@ -307,7 +308,9 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	lanIP := s.lanIPFunc()
 	baseURL := fmt.Sprintf("http://%s:%d", lanIP, s.cfg.Port)
-	inboxURL := fmt.Sprintf("%s/inbox?token=%s", baseURL, url.QueryEscape(s.cfg.Token))
+	tokEsc := url.QueryEscape(s.cfg.Token)
+	inboxURL := fmt.Sprintf("%s/inbox?token=%s", baseURL, tokEsc)
+	uploadURLWithToken := fmt.Sprintf("%s/api/upload?token=%s", baseURL, tokEsc)
 
 	qrPNG, err := qrcode.Encode(inboxURL, qrcode.Medium, 256)
 	if err != nil {
@@ -320,25 +323,27 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.RUnlock()
 
 	data := struct {
-		LANIP      string
-		Port       int
-		Token      string
-		DeviceName string
-		BaseURL    string
-		InboxURL   string
-		ReceiveDir string
-		ConfigPath string
-		QRDataURI  template.URL
+		LANIP              string
+		Port               int
+		Token              string
+		DeviceName         string
+		BaseURL            string
+		InboxURL           string
+		UploadURLWithToken string
+		ReceiveDir         string
+		ConfigPath         string
+		QRDataURI          template.URL
 	}{
-		LANIP:      lanIP,
-		Port:       s.cfg.Port,
-		Token:      s.cfg.Token,
-		DeviceName: deviceName,
-		BaseURL:    baseURL,
-		InboxURL:   inboxURL,
-		ReceiveDir: s.cfg.ReceiveDir,
-		ConfigPath: s.configPath,
-		QRDataURI:  template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG)),
+		LANIP:              lanIP,
+		Port:               s.cfg.Port,
+		Token:              s.cfg.Token,
+		DeviceName:         deviceName,
+		BaseURL:            baseURL,
+		InboxURL:           inboxURL,
+		UploadURLWithToken: uploadURLWithToken,
+		ReceiveDir:         s.cfg.ReceiveDir,
+		ConfigPath:         s.configPath,
+		QRDataURI:          template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG)),
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -352,16 +357,27 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.RLock()
 	deviceName := s.displayDeviceNameLocked()
+	ntfyTopic := strings.TrimSpace(s.cfg.NtfyTopic)
 	s.cfgMu.RUnlock()
 
+	lanIP := s.lanIPFunc()
+	baseURL := fmt.Sprintf("http://%s:%d", lanIP, s.cfg.Port)
+	uploadURLWithToken := fmt.Sprintf("%s/api/upload?token=%s", baseURL, url.QueryEscape(s.cfg.Token))
+
 	data := struct {
-		Token      string
-		DeviceName string
-		ShortName  string
+		Token              string
+		DeviceName         string
+		ShortName          string
+		UploadURLWithToken string
+		NtfyTopic          string
+		AuthHeader         string
 	}{
-		Token:      s.cfg.Token,
-		DeviceName: deviceName,
-		ShortName:  shortAppName(deviceName),
+		Token:              s.cfg.Token,
+		DeviceName:         deviceName,
+		ShortName:          shortAppName(deviceName),
+		UploadURLWithToken: uploadURLWithToken,
+		NtfyTopic:          ntfyTopic,
+		AuthHeader:         "Bearer " + s.cfg.Token,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -815,6 +831,52 @@ func (s *Server) handleInternalNtfyTest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleInternalDeviceName(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DeviceName string `json:"device_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	cleaned := sanitizeDeviceName(req.DeviceName)
+	if cleaned == "" {
+		cleaned = config.DefaultDeviceName()
+	}
+
+	s.cfgMu.Lock()
+	s.cfg.DeviceName = cleaned
+	cfgSnapshot := *s.cfg
+	s.cfgMu.Unlock()
+
+	if s.configPath != "" {
+		if err := config.Save(s.configPath, &cfgSnapshot); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save config: " + err.Error()})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":      "ok",
+		"device_name": cleaned,
+	})
+}
+
+func sanitizeDeviceName(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	trimmed := strings.TrimSpace(b.String())
+	runes := []rune(trimmed)
+	if len(runes) > 40 {
+		trimmed = strings.TrimSpace(string(runes[:40]))
+	}
+	return trimmed
 }
 
 func urlIfHTTP(s string) string {

@@ -490,13 +490,16 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 		t.Fatalf("found filtered ZgotmplZ marker in /setup HTML")
 	}
 	if !strings.Contains(setupHTML, "Allow on Private Network") || !strings.Contains(setupHTML, `<details class="advanced">`) {
-		t.Fatalf("expected 2-step setup controls and collapsed advanced section in /setup HTML")
+		t.Fatalf("expected Golden Path setup controls and collapsed advanced section in /setup HTML")
+	}
+	if !strings.Contains(setupHTML, "deviceNameInput") || !strings.Contains(setupHTML, "Send to Home-Desktop") {
+		t.Fatalf("expected inline PC name editor and Golden Path Shortcut card in /setup HTML")
 	}
 	if !strings.Contains(setupHTML, "Home-Desktop") {
 		t.Fatalf("expected device_name Home-Desktop in /setup HTML")
 	}
 
-	// Inbox page with valid Bearer token must embed JS-quoted token cleanly (no double-quoting) and show device_name.
+	// Inbox page with valid Bearer token must embed JS-quoted token cleanly (no double-quoting) and show device_name + Setup Helper.
 	req = httptest.NewRequest(http.MethodGet, "/inbox", nil)
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
 	rr = httptest.NewRecorder()
@@ -509,8 +512,8 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	if !strings.Contains(inboxHTML, wantTokenLine) {
 		t.Fatalf("expected %s in /inbox HTML", wantTokenLine)
 	}
-	if !strings.Contains(inboxHTML, "Home-Desktop") {
-		t.Fatalf("expected device_name Home-Desktop in /inbox HTML")
+	if !strings.Contains(inboxHTML, "Home-Desktop") || !strings.Contains(inboxHTML, "Setup on This iPhone") {
+		t.Fatalf("expected device_name and Setup on This iPhone helper in /inbox HTML")
 	}
 	if strings.Contains(inboxHTML, `\"`+cfg.Token) {
 		t.Fatalf("token was double-quoted in /inbox HTML")
@@ -754,5 +757,43 @@ func TestNtfySetupAndTestEndpoints(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK || pusher.clipCalls != 1 || pusher.lastTopic != "landrop-abc123" {
 		t.Fatalf("ntfy-test failed: %d calls=%d topic=%q %s", rr.Code, pusher.clipCalls, pusher.lastTopic, rr.Body.String())
+	}
+}
+
+func TestDeviceNameEndpoint(t *testing.T) {
+	srv, _, _, _, _ := newTestServer(t)
+	h := srv.Handler()
+
+	// Missing CSRF header -> 403.
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/device-name", strings.NewReader(`{"device_name":"Office"}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without CSRF header, got %d", rr.Code)
+	}
+
+	// Valid rename strips control chars and persists.
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/device-name", strings.NewReader(`{"device_name":"  Work\nLaptop\t  "}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"device_name":"WorkLaptop"`) {
+		t.Fatalf("rename failed: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Empty name resets to DefaultDeviceName().
+	req = httptest.NewRequest(http.MethodPost, "/api/internal/device-name", strings.NewReader(`{"device_name":"   "}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-LanDrop-Setup", "1")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	want := config.DefaultDeviceName()
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"device_name":"`+want+`"`) {
+		t.Fatalf("reset name failed: %d want=%q body=%s", rr.Code, want, rr.Body.String())
 	}
 }

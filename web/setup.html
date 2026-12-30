@@ -26,10 +26,10 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 28px 18px 56px;
+      padding: 26px 18px 56px;
     }
     .wrap {
-      max-width: 780px;
+      max-width: 920px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -41,15 +41,15 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
       width: 44px; height: 44px; border-radius: 12px;
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      background: linear-gradient(135deg, #06b6d4, #4f46e5);
       display: grid; place-items: center;
       font-weight: 800; font-size: 18px; color: #fff;
-      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.25);
+      box-shadow: 0 8px 20px rgba(6, 182, 212, 0.25);
     }
     h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
     .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
@@ -93,11 +93,7 @@
       gap: 10px;
       margin-bottom: 10px;
     }
-    .step-title {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .step-title { display: flex; align-items: center; gap: 10px; }
     .step-num {
       width: 28px; height: 28px; border-radius: 50%;
       background: rgba(56, 189, 248, 0.16);
@@ -113,11 +109,12 @@
       color: var(--ok);
     }
     h2 { margin: 0; font-size: 17px; letter-spacing: -0.2px; }
-    p.muted { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    h3 { margin: 0 0 6px; font-size: 14.5px; color: var(--accent); }
+    p.muted { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
     }
     button {
@@ -126,7 +123,7 @@
       background: #1b253d;
       color: var(--text);
       border-radius: 10px;
-      padding: 9px 14px;
+      padding: 8px 13px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
@@ -134,18 +131,25 @@
       transition: border-color 0.15s ease, opacity 0.15s ease;
     }
     button:hover:not(:disabled) { border-color: var(--accent); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary {
       background: linear-gradient(135deg, var(--accent), var(--accent-dark));
       border-color: transparent;
       color: #04101b;
-      padding: 10px 18px;
+      padding: 9px 16px;
       font-size: 13.5px;
+    }
+    .copy-mini {
+      padding: 2px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+      margin-left: 4px;
+      vertical-align: middle;
     }
     .public-box {
       display: none;
-      margin-top: 14px;
-      padding: 13px 15px;
+      margin-top: 12px;
+      padding: 12px 14px;
       border-radius: 12px;
       background: rgba(251, 191, 36, 0.08);
       border: 1px solid rgba(251, 191, 36, 0.38);
@@ -153,61 +157,32 @@
       color: #fde68a;
     }
     .public-box p { margin: 0 0 10px; }
-    .qr-layout {
-      display: flex;
-      gap: 22px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .qr-box {
-      background: #fff;
-      padding: 10px;
-      border-radius: 14px;
-      flex-shrink: 0;
-    }
-    .qr-box img { display: block; width: 204px; height: 204px; }
-    .qr-info { flex: 1; min-width: 240px; }
-    .folder-box {
-      margin-top: 12px;
-      padding: 11px 13px;
-      border-radius: 12px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
+    .pc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 10px;
+      margin-top: 14px;
     }
-    .folder-path {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      color: #dbeafe;
-      word-break: break-all;
-    }
-    .toggle-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      margin-top: 12px;
+    @media (max-width: 720px) {
+      .pc-grid { grid-template-columns: 1fr; }
     }
     .toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
       padding: 12px 14px;
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 12px;
     }
-    .toggle-row strong { display: block; font-size: 14px; }
-    .toggle-row span { display: block; font-size: 12.5px; color: var(--muted); }
+    .toggle-row strong { display: block; font-size: 13.5px; }
+    .toggle-row span { display: block; font-size: 12px; color: var(--muted); }
     .switch {
       position: relative;
       display: inline-block;
-      width: 46px;
-      height: 26px;
+      width: 44px;
+      height: 24px;
       flex-shrink: 0;
     }
     .switch input { opacity: 0; width: 0; height: 0; }
@@ -223,8 +198,8 @@
     .slider::before {
       content: "";
       position: absolute;
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       left: 3px;
       top: 3px;
       background: #e2e8f0;
@@ -240,6 +215,97 @@
       background: #fff;
     }
     .switch input:disabled + .slider { opacity: 0.5; cursor: not-allowed; }
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+      padding: 11px 14px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .meta-bar label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .text-input {
+      flex: 1;
+      min-width: 170px;
+      background: #0a0f1c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .text-input.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .text-input:focus { outline: none; border-color: var(--accent); }
+    .folder-path {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #dbeafe;
+      word-break: break-all;
+    }
+    .qr-layout {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .qr-box {
+      background: #fff;
+      padding: 10px;
+      border-radius: 14px;
+      flex-shrink: 0;
+    }
+    .qr-box img { display: block; width: 184px; height: 184px; }
+    .qr-info { flex: 1; min-width: 240px; }
+    .golden-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+    @media (max-width: 780px) {
+      .golden-grid { grid-template-columns: 1fr; }
+    }
+    .subcard {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .subhead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .subcard p { margin: 0; font-size: 12.8px; color: var(--muted); }
+    ol { margin: 2px 0 0; padding-left: 19px; font-size: 12.8px; color: #d6e0f5; }
+    ol li { margin-bottom: 6px; }
+    ol ul { margin: 4px 0 2px; padding-left: 17px; }
+    ol ul li { margin-bottom: 4px; }
+    .tip {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(56, 189, 248, 0.06);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 10px;
+      padding: 8px 11px;
+    }
     details.advanced {
       background: var(--card);
       border: 1px solid var(--border);
@@ -273,7 +339,7 @@
       padding: 4px 20px 20px;
       border-top: 1px solid var(--border);
     }
-    .kv { margin-top: 14px; }
+    .kv { margin-top: 13px; }
     .kv label {
       display: block;
       font-size: 12px;
@@ -287,75 +353,22 @@
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 9px 11px;
+      padding: 8px 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
+      font-size: 12.2px;
       color: #dbeafe;
       word-break: break-all;
       display: flex;
       align-items: center;
     }
-    .steps-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      margin-top: 18px;
-    }
-    .ntfy-input {
-      flex: 1;
-      min-width: 190px;
-      background: var(--card-2);
+    code.inline {
+      background: #0a0f1c;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      color: var(--text);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13px;
-    }
-    .ntfy-input:focus { outline: none; border-color: var(--accent); }
-    .ntfy-steps {
-      margin: 12px 0 0;
-      padding-left: 18px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .ntfy-steps li { margin-bottom: 5px; }
-    .ntfy-tip {
-      margin: 12px 0 0;
-      font-size: 12.5px;
-      color: var(--muted);
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-    }
-    .subcard {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-    .subcard h3 { margin: 0 0 6px; font-size: 14.5px; color: var(--accent); }
-    .subcard p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
-    .subcard .tip {
-      margin: 10px 0 0;
-      font-size: 12.5px;
-      color: var(--muted);
-      background: rgba(56, 189, 248, 0.06);
-      border: 1px solid rgba(56, 189, 248, 0.2);
-      border-radius: 9px;
-      padding: 8px 11px;
-    }
-    ol { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: #d6e0f5; }
-    ol li { margin-bottom: 7px; }
-    ol ul { margin: 5px 0 2px; padding-left: 18px; }
-    ol ul li { margin-bottom: 4px; }
-    .copy-mini {
-      padding: 2px 8px;
-      font-size: 11px;
+      padding: 1px 5px;
       border-radius: 6px;
-      margin-left: 4px;
-      vertical-align: middle;
+      font-size: 11.8px;
+      color: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .note {
       margin-top: 14px;
@@ -365,15 +378,6 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 11px 13px;
-    }
-    code.inline {
-      background: #0a0f1c;
-      border: 1px solid var(--border);
-      padding: 1px 6px;
-      border-radius: 6px;
-      font-size: 12px;
-      color: #bae6fd;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .toast {
       position: fixed;
@@ -390,6 +394,7 @@
       transition: opacity 0.2s ease;
       pointer-events: none;
       max-width: calc(100vw - 40px);
+      z-index: 50;
     }
     .toast.show { opacity: 1; }
     .toast.err { color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
@@ -405,7 +410,7 @@
           <p class="subtitle">Localhost-only pairing page &mdash; never accessible from the network</p>
         </div>
       </div>
-      <span class="pill ok">{{.DeviceName}} &bull; {{.LANIP}}:{{.Port}}</span>
+      <span class="pill ok" id="headerPill">{{.DeviceName}} &bull; {{.LANIP}}:{{.Port}}</span>
     </header>
 
     {{if eq .LANIP "127.0.0.1"}}
@@ -414,16 +419,17 @@
     </div>
     {{end}}
 
+    <!-- STEP 1 -->
     <section class="card">
       <div class="step-head">
         <div class="step-title">
           <span class="step-num" id="step1Num">1</span>
-          <h2>Allow Your iPhone to Reach This PC</h2>
+          <h2>Prepare This PC</h2>
         </div>
         <span class="pill" id="fwPill">Checking firewall...</span>
       </div>
       <p class="muted" id="fwDesc">
-        Click the button below once and approve the Windows prompt to allow LanDrop on port <code class="inline">{{.Port}}</code> over your <strong>Private</strong> home network only (no PowerShell needed).
+        Allow LanDrop on port <code class="inline">{{.Port}}</code> over your <strong>Private</strong> home network only (one Windows prompt, no PowerShell needed).
       </p>
       <div class="actions">
         <button class="btn-primary" id="fwBtn" type="button">Allow on Private Network</button>
@@ -436,46 +442,12 @@
           <button id="recheckPublicBtn" type="button">Re-check</button>
         </div>
       </div>
-    </section>
 
-    <section class="card">
-      <div class="step-head">
-        <div class="step-title">
-          <span class="step-num">2</span>
-          <h2>Scan With Your iPhone Camera</h2>
-        </div>
-        <span class="pill ok">No App Store app needed</span>
-      </div>
-      <div class="qr-layout">
-        <div class="qr-box">
-          <img src="{{.QRDataURI}}" alt="LanDrop Mobile Inbox QR Code">
-        </div>
-        <div class="qr-info">
-          <p class="muted" style="margin-bottom:10px">
-            Point your iPhone Camera at this code and tap the link to open LanDrop in Safari.
-          </p>
-          <p class="muted" style="margin-bottom:0">
-            Want it to feel like a native app? In Safari tap <strong>Share &rarr; Add to Home Screen</strong>. You can immediately download files, upload photos, and copy clipboard text both ways.
-          </p>
-          <div class="folder-box">
-            <div>
-              <div style="font-size:11.5px;color:var(--muted);font-weight:600">Files from iPhone are saved to</div>
-              <div class="folder-path">{{.ReceiveDir}}</div>
-            </div>
-            <button id="openDirBtn" type="button">Open Folder</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 style="margin-bottom:4px">Optional Conveniences</h2>
-      <p class="muted" style="margin-bottom:0">Toggle these anytime here or from the LanDrop icon in your Windows system tray.</p>
-      <div class="toggle-list">
+      <div class="pc-grid">
         <div class="toggle-row">
           <div>
-            <strong>Right-click any file &rarr; Send to iPhone (LanDrop)</strong>
-            <span>Adds a direct right-click option in Explorer (<strong>Windows 11:</strong> hold <strong>Shift + Right-click</strong> any file, or use <strong>Send to &rsaquo; LanDrop</strong>).</span>
+            <strong>Right-click &rarr; Send to iPhone</strong>
+            <span><strong>Windows 11:</strong> hold <strong>Shift + Right-click</strong> any file, or use <em>Send to &rsaquo; LanDrop</em>.</span>
           </div>
           <label class="switch" aria-label="Explorer Right-Click Menu">
             <input type="checkbox" id="sendToToggle">
@@ -484,8 +456,8 @@
         </div>
         <div class="toggle-row">
           <div>
-            <strong>Start LanDrop when Windows starts</strong>
-            <span>Runs silently in your system tray automatically after you sign in.</span>
+            <strong>Start with Windows</strong>
+            <span>Runs silently in your system tray after login (no browser popup).</span>
           </div>
           <label class="switch" aria-label="Start at Login">
             <input type="checkbox" id="autoStartToggle">
@@ -493,45 +465,129 @@
           </label>
         </div>
       </div>
+
+      <div class="meta-bar">
+        <label for="deviceNameInput">PC Name</label>
+        <input class="text-input" id="deviceNameInput" type="text" maxlength="40" value="{{.DeviceName}}" placeholder="e.g. Home PC or Work Laptop">
+        <button id="saveNameBtn" type="button">Save Name</button>
+      </div>
+      <div class="meta-bar">
+        <label>Downloads Folder</label>
+        <div class="folder-path">{{.ReceiveDir}}</div>
+        <button id="openDirBtn" type="button">Open Folder</button>
+      </div>
     </section>
 
+    <!-- STEP 2 -->
     <section class="card">
       <div class="step-head">
-        <h2>AirDrop-Style iPhone Push Notifications (Free via ntfy)</h2>
-        <span class="pill" id="ntfyPill">Off</span>
+        <div class="step-title">
+          <span class="step-num">2</span>
+          <h2>Pair Your iPhone (Scan Once)</h2>
+        </div>
+        <span class="pill ok">No App Store app required</span>
       </div>
-      <p class="muted" style="margin-bottom:12px">
-        Get an instant Lock Screen banner on your iPhone whenever you right-click a file on Windows &mdash; even when Safari and <strong>ntfy</strong> are closed. Files still transfer 100% directly over your local Wi-Fi.
-      </p>
-      <div class="actions" style="margin-bottom:10px">
-        <input class="ntfy-input" id="ntfyTopicInput" type="text" placeholder="e.g. landrop-a9f4-k2m8-p3x7" autocomplete="off" spellcheck="false">
-        <button id="ntfyGenBtn" type="button">Generate Random Topic</button>
-        <button class="btn-primary" id="ntfySaveBtn" type="button">Save</button>
+      <div class="qr-layout">
+        <div class="qr-box">
+          <img src="{{.QRDataURI}}" alt="LanDrop Mobile Inbox QR Code">
+        </div>
+        <div class="qr-info">
+          <p class="muted" style="margin-bottom:8px">
+            Point your iPhone Camera at this QR code and open the link in Safari.
+          </p>
+          <p class="muted" style="margin-bottom:8px">
+            Inside that page, tap <strong>Setup on This iPhone</strong> at the bottom to copy your <strong>ntfy topic</strong> and <strong>Shortcut URL</strong> in 1 tap &mdash; no typing between PC and iPhone!
+          </p>
+          <p class="tip"><strong>Optional:</strong> Tap <strong>Share &rarr; Add to Home Screen</strong> in Safari to keep the Mobile Inbox &amp; live PC clipboard one tap away.</p>
+        </div>
       </div>
-      <div class="actions">
-        <button id="ntfyCopyBtn" type="button">Copy Topic</button>
-        <button id="ntfyTestBtn" type="button">Send Test Notification</button>
-        <button id="ntfyDisableBtn" type="button">Disable</button>
-      </div>
-      <ol class="ntfy-steps">
-        <li>Install the free <strong>ntfy</strong> app from the iPhone App Store (no account needed).</li>
-        <li>Click <strong>Copy Topic</strong> above &rarr; in your iPhone <strong>Mobile Inbox</strong>, tap <strong>Copy to iPhone</strong> under <strong>PC Clipboard</strong> &rarr; open <strong>ntfy</strong> &rarr; tap <strong>+</strong> &rarr; <strong>Paste</strong> &rarr; <strong>Subscribe</strong> (allow notifications).</li>
-        <li>Tap <strong>Send Test Notification</strong> to confirm the banner pops up on your iPhone.</li>
-      </ol>
-      <p class="ntfy-tip"><strong>Where files save on iPhone:</strong> iPhone saves downloads to iCloud Drive by default. To save locally instead, go to <strong>Settings &rarr; Apps &rarr; Safari &rarr; Downloads &rarr; On My iPhone</strong>.</p>
     </section>
 
+    <!-- STEP 3: GOLDEN PATH -->
+    <section class="card">
+      <div class="step-head" style="margin-bottom:4px">
+        <div class="step-title">
+          <span class="step-num">3</span>
+          <h2>Set Up Your Golden Path (Both Directions)</h2>
+        </div>
+        <span class="pill ok">Fastest AirDrop-style flow</span>
+      </div>
+      <p class="muted" style="margin-bottom:0">Set these up once and you won&rsquo;t need to open Safari manually for either direction.</p>
+
+      <div class="golden-grid">
+        <!-- Card A: PC -> iPhone -->
+        <div class="subcard">
+          <div class="subhead">
+            <h3>PC &rarr; iPhone (Right-Click + ntfy)</h3>
+            <span class="pill" id="ntfyPill">Off</span>
+          </div>
+          <p>Right-click any file on Windows &rarr; <strong>Send to iPhone</strong> &rarr; instant Lock Screen banner (even with <strong>ntfy</strong> and Safari closed).</p>
+          <div class="actions">
+            <input class="text-input mono" id="ntfyTopicInput" type="text" placeholder="e.g. landrop-a9f4-k2m8-p3x7" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="actions">
+            <button id="ntfyGenBtn" type="button">Generate Topic</button>
+            <button class="btn-primary" id="ntfySaveBtn" type="button">Save</button>
+            <button id="ntfyCopyBtn" type="button">Copy</button>
+            <button id="ntfyDisableBtn" type="button">Off</button>
+          </div>
+          <ol>
+            <li>Install free <strong>ntfy</strong> from the iPhone App Store (no account needed).</li>
+            <li>On your iPhone&rsquo;s <strong>Mobile Inbox</strong>, tap <strong>Setup on This iPhone &rarr; Copy ntfy Topic</strong>.</li>
+            <li>Open <strong>ntfy</strong> &rarr; tap <strong>+</strong> &rarr; <strong>Paste</strong> &rarr; <strong>Subscribe</strong> (allow notifications).</li>
+          </ol>
+          <div class="actions">
+            <button id="ntfyTestBtn" type="button" style="width:100%">Send Test Notification</button>
+          </div>
+          <p class="tip"><strong>iPhone saves to iCloud by default:</strong> To save locally instead, set <strong>Settings &rarr; Apps &rarr; Safari &rarr; Downloads &rarr; On My iPhone</strong>.</p>
+        </div>
+
+        <!-- Card B: iPhone -> PC -->
+        <div class="subcard">
+          <div class="subhead">
+            <h3 id="shortcutCardTitle">iPhone &rarr; PC (Send to {{.DeviceName}})</h3>
+            <span class="pill ok">No Headers Needed</span>
+          </div>
+          <p>Share any photo, video, or file from your iPhone Share Sheet straight into PC <strong>Downloads</strong>.</p>
+          <ol>
+            <li>Open <strong>Shortcuts</strong> &rarr; tap <strong>+</strong> &rarr; rename to <strong id="shortcutNameHint">Send to {{.DeviceName}}</strong>.</li>
+            <li>Tap <strong>(i)</strong> at the bottom &rarr; turn on <strong>Show in Share Sheet</strong> &rarr; tap <strong>Done</strong>.</li>
+            <li>Add <strong>Repeat with Each</strong> &rarr; tap blue <strong>Items</strong> &rarr; pick <strong>Shortcut Input</strong>.</li>
+            <li>Add <strong>Get Contents of URL</strong> (<em>drag it inside Repeat if below End Repeat</em>):
+              <ul>
+                <li>Clear auto-filled <strong>Repeat Item</strong>, then paste your Upload URL <button class="copy-mini" type="button" data-copy-raw="{{.UploadURLWithToken}}">Copy</button></li>
+                <li>Tap <strong>(&#8744;)</strong> &rarr; change <strong>GET</strong> to <strong>POST</strong></li>
+                <li>Tap blue <strong>JSON</strong> on <em>Request Body</em> &rarr; pick <strong>Form</strong></li>
+                <li><strong>+ Add new field</strong> &rarr; <strong>File</strong> &rarr; Key: <code class="inline">file</code>, File: <strong>Repeat Item</strong></li>
+              </ul>
+            </li>
+            <li>Tap <strong>Done</strong>. (<em>Tip: you can copy the Upload URL directly inside your iPhone&rsquo;s Mobile Inbox too!</em>)</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADVANCED (COLLAPSED) -->
     <details class="advanced">
-      <summary>Advanced: iOS Shortcuts, Auth Token &amp; API Endpoints</summary>
+      <summary>Advanced &amp; Optional Extras (Auth Header, APIs &amp; More Shortcuts)</summary>
       <div class="adv-body">
         <div class="note" style="margin-top:14px;border-color:rgba(56,189,248,0.3);background:rgba(56,189,248,0.06);color:#dbeafe">
-          <strong>You don&rsquo;t need anything in here for everyday use</strong> &mdash; the Mobile Inbox QR code and optional <strong>ntfy</strong> notifications above already handle fast two-way transfers.
+          <strong>You don&rsquo;t need anything in here for everyday use</strong> &mdash; Steps 1&ndash;3 above cover the full Golden Path in both directions. Use this section if you prefer <code>Authorization: Bearer</code> headers, extra Shortcuts, or router tips.
         </div>
+
         <div class="kv">
           <label>Mobile Inbox URL</label>
           <div class="copy-row">
             <code class="field" id="inboxUrl">{{.InboxURL}}</code>
             <button type="button" data-copy="inboxUrl">Copy</button>
+          </div>
+        </div>
+
+        <div class="kv">
+          <label>Upload URL (with token, for simple Shortcut setup)</label>
+          <div class="copy-row">
+            <code class="field" id="uploadTokenUrl">{{.UploadURLWithToken}}</code>
+            <button type="button" data-copy="uploadTokenUrl">Copy</button>
           </div>
         </div>
 
@@ -545,7 +601,7 @@
         </div>
 
         <div class="kv">
-          <label>Authorization Header (for iOS Shortcuts)</label>
+          <label>Authorization Header (optional, instead of ?token=)</label>
           <div class="copy-row">
             <code class="field" id="authHeader" data-secret="Bearer {{.Token}}">Bearer ••••••••••••</code>
             <button type="button" data-copy-raw="Bearer {{.Token}}">Copy</button>
@@ -553,101 +609,50 @@
         </div>
 
         <div class="kv">
-          <label>Upload Endpoint (POST)</label>
+          <label>Raw API Endpoints</label>
+          <div class="copy-row" style="margin-bottom:6px">
+            <code class="field">{{.BaseURL}}/api/upload</code>
+            <button type="button" data-copy-raw="{{.BaseURL}}/api/upload">Copy</button>
+          </div>
+          <div class="copy-row" style="margin-bottom:6px">
+            <code class="field">{{.BaseURL}}/api/outbound</code>
+            <button type="button" data-copy-raw="{{.BaseURL}}/api/outbound">Copy</button>
+          </div>
           <div class="copy-row">
-            <code class="field" id="uploadUrl">{{.BaseURL}}/api/upload</code>
-            <button type="button" data-copy="uploadUrl">Copy</button>
+            <code class="field">{{.BaseURL}}/api/clipboard</code>
+            <button type="button" data-copy-raw="{{.BaseURL}}/api/clipboard">Copy</button>
           </div>
         </div>
 
-        <div class="kv">
-          <label>Outbound List Endpoint (GET)</label>
-          <div class="copy-row">
-            <code class="field" id="outboundUrl">{{.BaseURL}}/api/outbound</code>
-            <button type="button" data-copy="outboundUrl">Copy</button>
-          </div>
-        </div>
-
-        <div class="kv">
-          <label>Clipboard Endpoint (GET / POST)</label>
-          <div class="copy-row">
-            <code class="field" id="clipUrl">{{.BaseURL}}/api/clipboard</code>
-            <button type="button" data-copy="clipUrl">Copy</button>
-          </div>
-        </div>
-
-        <div class="steps-grid">
+        <div class="golden-grid" style="margin-top:16px">
           <div class="subcard">
-            <h3>Optional iOS Shortcut 1: Send to PC (Files, Photos &amp; Videos)</h3>
-            <p>Pins to your iPhone Share Sheet so you can send one or multiple files/photos straight to PC Downloads without opening Safari. First tap <strong>Copy</strong> on the <strong>Authorization Header</strong> above so it&rsquo;s ready to paste.</p>
+            <h3>Optional Shortcut: Receive from PC</h3>
+            <p>Pulls the newest queued file from your PC without opening Safari or using <strong>ntfy</strong>.</p>
             <ol>
-              <li>Open the <strong>Shortcuts</strong> app on iPhone and tap <strong>+</strong> (top right).</li>
-              <li>Tap the title at the top (<strong>New Shortcut &#9662;</strong>) &rarr; <strong>Rename</strong> &rarr; name it <strong>Send to PC</strong>.</li>
-              <li>Tap the info button (<strong>i</strong>) at the bottom &rarr; turn on <strong>Show in Share Sheet</strong> &rarr; tap <strong>Done</strong>. (This automatically adds <em>Receive Any input from Share Sheet</em> at the top.)</li>
-              <li>Tap the search bar at the bottom, search for <strong>Repeat with Each</strong>, and add it. <strong>Important:</strong> Tap the blue <strong>Items</strong> slot in <em>Repeat with each item in Items</em> &rarr; select <strong>Shortcut Input</strong> (it does not always link automatically).</li>
-              <li>Search for <strong>Get Contents of URL</strong> and add it. <em>If it lands below End Repeat, drag it between <strong>Repeat with Each</strong> and <strong>End Repeat</strong>.</em></li>
-              <li>Configure <strong>Get Contents of URL</strong>:
-                <ul>
-                  <li>If <strong>Repeat Item</strong> was auto-filled into the URL slot, tap <strong>Repeat Item</strong> &rarr; <strong>Clear</strong> (or delete it), then paste <code class="inline">{{.BaseURL}}/api/upload</code> <button class="copy-mini" type="button" data-copy-raw="{{.BaseURL}}/api/upload">Copy</button></li>
-                  <li>Tap the <strong>(&#8744;)</strong> chevron next to the URL to expand options</li>
-                  <li>Tap <strong>Method</strong> (currently <strong>GET</strong>) &rarr; select <strong>POST</strong> (<em>Request Body appears after switching to POST</em>)</li>
-                  <li>Tap <strong>Headers</strong> &rarr; <strong>+ Add new header</strong> &rarr; Key: <code class="inline">Authorization</code>, Text: paste your copied Authorization Header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy Header</button></li>
-                  <li>Tap <strong>Request Body</strong> (tap the blue <strong>JSON</strong> label on the right) &rarr; select <strong>Form</strong></li>
-                  <li>Tap <strong>Add new field</strong> &rarr; choose <strong>File</strong> (not Text) &rarr; Key: <code class="inline">file</code> &rarr; tap the <strong>File</strong> value &rarr; choose <strong>Repeat Item</strong></li>
-                </ul>
-              </li>
-              <li>Tap <strong>Done</strong>. You can now share any photo, video, or file from Photos/Files &rarr; <strong>Send to PC</strong>.</li>
+              <li>Create Shortcut named <strong>Receive from PC</strong>.</li>
+              <li>Add <strong>Get Contents of URL</strong>: <code class="inline">{{.BaseURL}}/api/outbound</code> <button class="copy-mini" type="button" data-copy-raw="{{.BaseURL}}/api/outbound">Copy</button>, tap <strong>(&#8744;)</strong> &rarr; Header <code class="inline">Authorization</code> = copied header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy</button>.</li>
+              <li>Add <strong>Get Dictionary Value</strong> &rarr; Key: <code class="inline">items</code>.</li>
+              <li>Add <strong>Get Item from List</strong> &rarr; <strong>First Item</strong>.</li>
+              <li>Add <strong>Get Dictionary Value</strong> &rarr; Key: <code class="inline">download_url</code>, <em>in</em>: <strong>Item from List</strong>.</li>
+              <li>Add <strong>Get Contents of URL</strong> &rarr; clear URL &rarr; pick <strong>Dictionary Value</strong>, same <code class="inline">Authorization</code> header.</li>
+              <li>Add <strong>Save File</strong> (tap <strong>(&#8744;)</strong> to turn off <em>Ask Where to Save</em>).</li>
             </ol>
           </div>
 
           <div class="subcard">
-            <h3>Optional iOS Shortcut 2: Receive from PC</h3>
-            <p>Downloads the newest queued file from your PC without opening Safari.</p>
+            <h3>Optional Shortcut: Copy to PC (Links &amp; Text)</h3>
+            <p>Share any URL or highlighted text straight to your Windows clipboard with a clickable toast.</p>
             <ol>
-              <li>Open <strong>Shortcuts</strong> &rarr; tap <strong>+</strong> &rarr; rename to <strong>Receive from PC</strong>.</li>
+              <li>Create Shortcut named <strong>Copy to PC</strong> &rarr; tap <strong>(i)</strong> &rarr; enable <strong>Show in Share Sheet</strong>.</li>
               <li>Add <strong>Get Contents of URL</strong>:
                 <ul>
-                  <li>Tap <strong>URL</strong> and enter <code class="inline">{{.BaseURL}}/api/outbound</code> <button class="copy-mini" type="button" data-copy-raw="{{.BaseURL}}/api/outbound">Copy</button></li>
-                  <li>Tap the <strong>(&#8744;)</strong> chevron &rarr; leave Method as <strong>GET</strong></li>
-                  <li>Tap <strong>Headers</strong> &rarr; <strong>+ Add new header</strong> &rarr; Key: <code class="inline">Authorization</code>, Text: paste your Authorization Header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy Header</button></li>
+                  <li>Clear auto-filled <strong>Shortcut Input</strong>, paste <code class="inline">{{.BaseURL}}/api/clipboard</code> <button class="copy-mini" type="button" data-copy-raw="{{.BaseURL}}/api/clipboard">Copy</button></li>
+                  <li>Tap <strong>(&#8744;)</strong> &rarr; Method: <strong>POST</strong></li>
+                  <li>Headers: <code class="inline">Authorization</code> = copied header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy</button>, and <code class="inline">Content-Type</code> = <code class="inline">text/plain</code></li>
+                  <li>Tap blue <strong>JSON</strong> &rarr; pick <strong>File</strong> &rarr; choose <strong>Shortcut Input</strong></li>
                 </ul>
               </li>
-              <li>Add <strong>Get Dictionary Value</strong> &rarr; set <strong>Key</strong> to <code class="inline">items</code> (leaves <em>in</em> linked to <strong>Contents of URL</strong>).</li>
-              <li>Add <strong>Get Item from List</strong> &rarr; leave as <strong>First Item</strong> (from <strong>Dictionary Value</strong>).</li>
-              <li>Add <strong>Get Dictionary Value</strong>:
-                <ul>
-                  <li>Set <strong>Key</strong> to <code class="inline">download_url</code></li>
-                  <li>Tap the <strong>in</strong> field &rarr; choose <strong>Item from List</strong> (from step 4)</li>
-                </ul>
-              </li>
-              <li>Add a second <strong>Get Contents of URL</strong>:
-                <ul>
-                  <li>Tap <strong>URL</strong> &rarr; if something was auto-filled, clear it first, then choose <strong>Dictionary Value</strong> (the <code class="inline">download_url</code> from step 5)</li>
-                  <li>Tap the <strong>(&#8744;)</strong> chevron &rarr; <strong>Headers</strong> &rarr; <strong>+ Add new header</strong> &rarr; Key: <code class="inline">Authorization</code>, Text: paste your Authorization Header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy Header</button></li>
-                </ul>
-              </li>
-              <li>Add <strong>Save File</strong> (automatically links to <strong>Contents of URL</strong> from step 6). Optional: tap the <strong>(&#8744;)</strong> chevron on <strong>Save File</strong> to turn off <em>Ask Where to Save</em> so it saves straight to <strong>Files &rarr; Downloads</strong>.</li>
               <li>Tap <strong>Done</strong>.</li>
-            </ol>
-            <p class="tip"><strong>Tip:</strong> If no file is currently queued on your PC, running this shortcut will show a &ldquo;No URL specified&rdquo; message.</p>
-          </div>
-
-          <div class="subcard">
-            <h3>Optional iOS Shortcut 3: Copy to PC (Links &amp; Text)</h3>
-            <p>A tiny 3-step Share Sheet shortcut that sends any link or highlighted text straight to your Windows clipboard (and shows a clickable toast if it&rsquo;s a URL).</p>
-            <ol>
-              <li>Open <strong>Shortcuts</strong> &rarr; tap <strong>+</strong> &rarr; rename to <strong>Copy to PC</strong>.</li>
-              <li>Tap the info button (<strong>i</strong>) &rarr; turn on <strong>Show in Share Sheet</strong> &rarr; tap <strong>Done</strong>. Optionally tap <strong>Any</strong> in the top action and choose only <strong>URLs</strong> and <strong>Text</strong>.</li>
-              <li>Add <strong>Get Contents of URL</strong>:
-                <ul>
-                  <li>If <strong>Shortcut Input</strong> was auto-filled into the URL slot, tap it &rarr; <strong>Clear</strong> (or delete it), then paste <code class="inline">{{.BaseURL}}/api/clipboard</code> <button class="copy-mini" type="button" data-copy-raw="{{.BaseURL}}/api/clipboard">Copy</button></li>
-                  <li>Tap the <strong>(&#8744;)</strong> chevron &rarr; tap <strong>Method</strong> (currently <strong>GET</strong>) &rarr; select <strong>POST</strong> (<em>Request Body appears after switching to POST</em>)</li>
-                  <li>Tap <strong>Headers</strong> &rarr; <strong>+ Add new header</strong> &rarr; Key: <code class="inline">Authorization</code>, Text: paste your Authorization Header <button class="copy-mini" type="button" data-copy-raw="Bearer {{.Token}}">Copy Header</button></li>
-                  <li>Tap <strong>+ Add new header</strong> again &rarr; Key: <code class="inline">Content-Type</code>, Text: <code class="inline">text/plain</code></li>
-                  <li>Tap <strong>Request Body</strong> &rarr; select <strong>File</strong> &rarr; tap <strong>Choose Variable</strong> &rarr; select <strong>Shortcut Input</strong></li>
-                </ul>
-              </li>
-              <li>Tap <strong>Done</strong>. Now sharing any link or selected text &rarr; <strong>Copy to PC</strong> puts it straight onto your Windows clipboard.</li>
             </ol>
           </div>
         </div>
@@ -665,6 +670,7 @@
     (function () {
       const setupHeaders = { "X-LanDrop-Setup": "1" };
       const toast = document.getElementById("toast");
+      const headerPill = document.getElementById("headerPill");
       const fwPill = document.getElementById("fwPill");
       const fwBtn = document.getElementById("fwBtn");
       const fwDesc = document.getElementById("fwDesc");
@@ -672,6 +678,10 @@
       const publicWarning = document.getElementById("publicWarning");
       const sendToToggle = document.getElementById("sendToToggle");
       const autoStartToggle = document.getElementById("autoStartToggle");
+      const deviceNameInput = document.getElementById("deviceNameInput");
+      const saveNameBtn = document.getElementById("saveNameBtn");
+      const shortcutCardTitle = document.getElementById("shortcutCardTitle");
+      const shortcutNameHint = document.getElementById("shortcutNameHint");
       const ntfyPill = document.getElementById("ntfyPill");
       const ntfyTopicInput = document.getElementById("ntfyTopicInput");
       const ntfyGenBtn = document.getElementById("ntfyGenBtn");
@@ -686,6 +696,8 @@
       let timer = null;
       let currentNetCat = "Unknown";
       let currentNtfyServer = "https://ntfy.sh";
+      let currentLanIP = {{.LANIP}};
+      let currentPort = {{.Port}};
 
       function flash(msg, isErr) {
         toast.textContent = msg;
@@ -712,10 +724,21 @@
         return data;
       }
 
+      function applyDeviceName(name) {
+        const dn = name || "Windows PC";
+        deviceNameInput.value = dn;
+        headerPill.textContent = dn + " • " + currentLanIP + ":" + currentPort;
+        shortcutCardTitle.textContent = "iPhone → PC (Send to " + dn + ")";
+        shortcutNameHint.textContent = "Send to " + dn;
+      }
+
       function applyState(state) {
         const fwOk = !!state.firewall_enabled;
         const netCat = state.network_category || "Unknown";
         currentNetCat = netCat;
+        if (state.lan_ip) currentLanIP = state.lan_ip;
+        if (state.port) currentPort = state.port;
+        if (state.device_name) applyDeviceName(state.device_name);
 
         if (fwOk && netCat !== "Public") {
           fwPill.textContent = "Firewall Ready";
@@ -730,7 +753,7 @@
           step1Num.className = "step-num";
           step1Num.textContent = "1";
           fwBtn.textContent = "Fix Both in One Click (Private Network + Firewall)";
-          fwDesc.textContent = "Approve one Windows prompt to switch this trusted home network to Private and allow LanDrop on port " + (state.port || "") + ".";
+          fwDesc.textContent = "Approve one Windows prompt to switch this trusted home network to Private and allow LanDrop on port " + currentPort + ".";
         } else {
           fwPill.textContent = "Needs One-Click Setup";
           fwPill.className = "pill warn";
@@ -786,6 +809,19 @@
         applyNtfyState(res.ntfy_topic || "");
         return res;
       }
+
+      saveNameBtn.addEventListener("click", async () => {
+        saveNameBtn.disabled = true;
+        try {
+          const res = await apiPost("/api/internal/device-name", { device_name: deviceNameInput.value });
+          applyDeviceName(res.device_name);
+          flash("Saved PC name: " + res.device_name);
+        } catch (err) {
+          flash(err.message || "Could not save PC name", true);
+        } finally {
+          saveNameBtn.disabled = false;
+        }
+      });
 
       ntfyGenBtn.addEventListener("click", async () => {
         const topic = generateRandomTopic();

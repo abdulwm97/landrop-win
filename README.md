@@ -20,16 +20,17 @@ LanDrop compiles to a single standalone Windows `.exe` with zero runtime depende
 
 ---
 
-## Quick Start (2 Steps)
+## Quick Start (Golden Path)
 
 1. Download `landrop-windows-amd64.exe` (or `landrop-windows-arm64.exe` for Windows on ARM) from GitHub Releases, or build it from source, and double-click it.
-   - On first launch, LanDrop checks Windows Firewall and pops a single **Yes/No** confirmation followed by a Windows Administrator prompt to allow TCP port `8787` on **Private** networks (and, if your trusted home network is currently set to **Public**, switches it to **Private** in the same prompt).
-   - It then runs silently in the system tray and opens `http://127.0.0.1:8787/setup` already showing **Firewall Ready**.
-2. Scan the QR code with your iPhone Camera to open the **Mobile Inbox** in Safari. Optionally tap **Share → Add to Home Screen** to pin it like an app — no App Store download required.
+   - LanDrop automatically enables **Right-click → Send to iPhone (LanDrop)** (reversible anytime on `/setup` or tray), asks once via a standard Windows Yes/No + Administrator prompt to allow TCP port `8787` on **Private** networks (and optionally switch a trusted **Public** home network to **Private**), and opens `http://127.0.0.1:8787/setup`.
+   - Give your PC a friendly **PC Name** (optional — defaults to your Windows hostname; super helpful if you use multiple PCs).
+2. **Pair once:** Scan the QR code on `/setup` with your iPhone Camera to open the **Mobile Inbox**. Inside that page, tap **Setup on This iPhone** at the bottom to copy your `ntfy` topic and Shortcut URL in 1 tap (no typing!).
+3. **Set up your two Golden Paths right on `/setup`:**
+   - **PC → iPhone (`ntfy`):** Click **Generate Topic** → open free **ntfy** on iPhone → `+` → Paste → **Subscribe** → click **Send Test Notification**. From then on, right-clicking any file on Windows sends a Lock Screen banner straight to your iPhone.
+   - **iPhone → PC (`Send to <PC>` Share Sheet Shortcut):** Paste the single ready-to-use Upload URL (`?token=...` — no Headers needed!), switch `GET → POST`, tap blue `JSON → Form`, and add `File` field `file` = `Repeat Item`.
 
-*(If you clicked **No** on the first popup, you can still run the same single-prompt setup anytime from Step 1 on `/setup` or from the tray menu.)*
-
-Right below the QR code, you can toggle **Right-click any file → Send to iPhone (LanDrop)** (direct Explorer menu + **Send to** shortcut) and **Start at Login** with one click. Everything else (iOS Shortcuts, auth token, raw API endpoints, and `ntfy` push notifications) is optional and tucked under **Advanced**.
+All power-user options (`Authorization: Bearer` headers, raw API endpoints, optional *Receive from PC* and *Copy to PC* Shortcuts, and router DHCP tips) stay tucked inside the collapsed **Advanced** section on `/setup`.
 
 ### System Tray Menu
 

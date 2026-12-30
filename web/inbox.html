@@ -266,6 +266,50 @@
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .toast.err { border-color: rgba(248, 113, 113, 0.55); color: #fecaca; }
     .toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+    details.setup-helper { padding: 0; overflow: hidden; }
+    details.setup-helper summary {
+      padding: 15px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.setup-helper summary::-webkit-details-marker { display: none; }
+    details.setup-helper summary::after {
+      content: "Open";
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    details.setup-helper[open] summary::after { content: "Hide"; }
+    .helper-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .helper-note {
+      margin: 12px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .cheat {
+      background: #0a0f1c;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      color: #dbeafe;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -320,6 +364,27 @@
       <textarea id="sendTextInput" placeholder="Paste text or a link to send to PC clipboard..."></textarea>
       <button class="btn-primary" style="width:100%" id="sendClipBtn" type="button">Send to PC Clipboard</button>
     </section>
+
+    <details class="card setup-helper">
+      <summary>Setup on This iPhone (Shortcuts &amp; ntfy)</summary>
+      <div class="helper-body">
+        <p class="helper-note">1-tap copy buttons so you never have to type long URLs or topics on your phone:</p>
+        <button class="btn-primary" style="width:100%" id="copyUploadUrlBtn" type="button">Copy &ldquo;Send to {{.DeviceName}}&rdquo; Upload URL</button>
+        {{if .NtfyTopic}}
+        <button style="width:100%" id="copyNtfyTopicBtn" type="button">Copy ntfy Topic ({{.NtfyTopic}})</button>
+        {{else}}
+        <p class="helper-note" style="margin-top:0">No <strong>ntfy</strong> topic yet &mdash; click <strong>Generate Topic</strong> on your PC&rsquo;s setup page, then tap <strong>Refresh</strong> above.</p>
+        {{end}}
+        <button class="btn-sm" style="width:100%" id="copyAuthHeaderBtn" type="button">Copy Auth Header (Advanced)</button>
+        <div class="cheat">
+          <strong>Quick Shortcut recipe:</strong><br>
+          1. Shortcuts &rarr; <strong>+</strong> &rarr; (i) &rarr; <strong>Show in Share Sheet</strong>.<br>
+          2. <strong>Repeat with Each</strong> &rarr; tap <strong>Items</strong> &rarr; <strong>Shortcut Input</strong>.<br>
+          3. <strong>Get Contents of URL</strong> (inside Repeat) &rarr; clear <strong>Repeat Item</strong> &rarr; paste Upload URL &rarr; tap <strong>(&#8744;)</strong> &rarr; <strong>POST</strong>.<br>
+          4. Tap blue <strong>JSON</strong> &rarr; <strong>Form</strong> &rarr; <strong>+ File</strong> named <code style="color:#7dd3fc">file</code> = <strong>Repeat Item</strong>.
+        </div>
+      </div>
+    </details>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -328,6 +393,9 @@
     (function () {
       const TOKEN = {{.Token}};
       const DEVICE_NAME = {{.DeviceName}};
+      const UPLOAD_URL = {{.UploadURLWithToken}};
+      const NTFY_TOPIC = {{.NtfyTopic}};
+      const AUTH_HEADER = {{.AuthHeader}};
       let currentClipText = null;
       let toastTimer = null;
 
@@ -579,6 +647,12 @@
       document.getElementById("refreshClipBtn").addEventListener("click", loadClipboard);
       document.getElementById("copyClipBtn").addEventListener("click", () => copyToClipboard(currentClipText));
       document.getElementById("sendClipBtn").addEventListener("click", sendClipboard);
+      document.getElementById("copyUploadUrlBtn").addEventListener("click", () => copyToClipboard(UPLOAD_URL));
+      document.getElementById("copyAuthHeaderBtn").addEventListener("click", () => copyToClipboard(AUTH_HEADER));
+      const copyNtfyTopicBtn = document.getElementById("copyNtfyTopicBtn");
+      if (copyNtfyTopicBtn) {
+        copyNtfyTopicBtn.addEventListener("click", () => copyToClipboard(NTFY_TOPIC));
+      }
       fileInput.addEventListener("change", () => uploadFiles(fileInput.files));
 
       loadFiles();
