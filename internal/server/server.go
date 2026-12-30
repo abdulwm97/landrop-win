@@ -770,14 +770,12 @@ func (s *Server) handleInternalNtfyQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	host := "ntfy.sh"
-	if serverURL != "" {
-		if u, err := url.Parse(serverURL); err == nil && u.Host != "" {
-			host = u.Host
-		}
+	baseServer := strings.TrimRight(serverURL, "/")
+	if baseServer == "" {
+		baseServer = config.DefaultNtfyServer
 	}
-	deepLink := fmt.Sprintf("ntfy://%s/%s", host, url.PathEscape(topic))
-	qrPNG, err := qrcode.Encode(deepLink, qrcode.Medium, 180)
+	topicURL := fmt.Sprintf("%s/%s", baseServer, url.PathEscape(topic))
+	qrPNG, err := qrcode.Encode(topicURL, qrcode.Medium, 180)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate QR code"})
 		return
