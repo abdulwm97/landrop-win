@@ -56,6 +56,7 @@ var (
 	user32             = windows.NewLazySystemDLL("user32.dll")
 	procShellExecuteW  = shell32.NewProc("ShellExecuteW")
 	procShellExecuteEx = shell32.NewProc("ShellExecuteExW")
+	procSHChangeNotify = shell32.NewProc("SHChangeNotify")
 	procGetOpenFileNmW = comdlg32.NewProc("GetOpenFileNameW")
 	procMessageBoxW    = user32.NewProc("MessageBoxW")
 )
@@ -266,7 +267,7 @@ func InstallContextMenu(exePath string) error {
 	if err := rootKey.SetStringValue("", "Send to iPhone (LanDrop)"); err != nil {
 		return fmt.Errorf("set context menu label: %w", err)
 	}
-	if err := rootKey.SetStringValue("Icon", fmt.Sprintf("%s,0", absExe)); err != nil {
+	if err := rootKey.SetStringValue("Icon", fmt.Sprintf(`"%s",0`, absExe)); err != nil {
 		return fmt.Errorf("set context menu icon: %w", err)
 	}
 
@@ -278,6 +279,7 @@ func InstallContextMenu(exePath string) error {
 	if err := cmdKey.SetStringValue("", fmt.Sprintf(`"%s" --send "%%1"`, absExe)); err != nil {
 		return fmt.Errorf("set context menu command: %w", err)
 	}
+	notifyShellChange()
 	return nil
 }
 
@@ -289,7 +291,13 @@ func RemoveContextMenu() error {
 	if err := registry.DeleteKey(registry.CURRENT_USER, contextMenuKeyPath); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return fmt.Errorf("delete context menu key: %w", err)
 	}
+	notifyShellChange()
 	return nil
+}
+
+func notifyShellChange() {
+	// SHCNE_ASSOCCHANGED (0x08000000), SHCNF_IDLIST (0)
+	_, _, _ = procSHChangeNotify.Call(0x08000000, 0, 0, 0)
 }
 
 // IsExplorerIntegrationInstalled reports whether both the direct Explorer right-click menu and Send To shortcut are installed.
