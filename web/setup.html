@@ -314,28 +314,12 @@
     }
     .ntfy-input:focus { outline: none; border-color: var(--accent); }
     .ntfy-steps {
-      margin: 0;
+      margin: 12px 0 0;
       padding-left: 18px;
       font-size: 12.5px;
       color: var(--muted);
     }
     .ntfy-steps li { margin-bottom: 5px; }
-    .ntfy-layout {
-      display: flex;
-      gap: 18px;
-      align-items: center;
-      flex-wrap: wrap;
-      margin-top: 14px;
-    }
-    .ntfy-qr-box {
-      display: none;
-      background: #fff;
-      padding: 8px;
-      border-radius: 12px;
-      flex-shrink: 0;
-      text-align: center;
-    }
-    .ntfy-qr-box img { display: block; width: 144px; height: 144px; }
     .ntfy-tip {
       margin: 12px 0 0;
       font-size: 12.5px;
@@ -529,16 +513,11 @@
         <button id="ntfyTestBtn" type="button">Send Test Notification</button>
         <button id="ntfyDisableBtn" type="button">Disable</button>
       </div>
-      <div class="ntfy-layout">
-        <div class="ntfy-qr-box" id="ntfyQrWrap">
-          <img id="ntfyQrImg" alt="ntfy subscribe QR code">
-        </div>
-        <ol class="ntfy-steps" style="flex:1;min-width:220px">
-          <li>Install the free <strong>ntfy</strong> app from the iPhone App Store (no account needed).</li>
-          <li><strong>Scan the QR code</strong> with your iPhone Camera to subscribe in 1 tap, or open <strong>ntfy</strong> &rarr; tap <strong>+</strong> and type the topic above (allow notifications).</li>
-          <li>Tap <strong>Send Test Notification</strong> to confirm the banner pops up on your iPhone.</li>
-        </ol>
-      </div>
+      <ol class="ntfy-steps">
+        <li>Install the free <strong>ntfy</strong> app from the iPhone App Store (no account needed).</li>
+        <li>Click <strong>Copy Topic</strong> above &rarr; in your iPhone <strong>Mobile Inbox</strong>, tap <strong>Copy to iPhone</strong> under <strong>PC Clipboard</strong> &rarr; open <strong>ntfy</strong> &rarr; tap <strong>+</strong> &rarr; <strong>Paste</strong> &rarr; <strong>Subscribe</strong> (allow notifications).</li>
+        <li>Tap <strong>Send Test Notification</strong> to confirm the banner pops up on your iPhone.</li>
+      </ol>
       <p class="ntfy-tip"><strong>Where files save on iPhone:</strong> iPhone saves downloads to iCloud Drive by default. To save locally instead, go to <strong>Settings &rarr; Apps &rarr; Safari &rarr; Downloads &rarr; On My iPhone</strong>.</p>
     </section>
 
@@ -700,8 +679,6 @@
       const ntfyCopyBtn = document.getElementById("ntfyCopyBtn");
       const ntfyTestBtn = document.getElementById("ntfyTestBtn");
       const ntfyDisableBtn = document.getElementById("ntfyDisableBtn");
-      const ntfyQrWrap = document.getElementById("ntfyQrWrap");
-      const ntfyQrImg = document.getElementById("ntfyQrImg");
       const tokenField = document.getElementById("tokenField");
       const authHeader = document.getElementById("authHeader");
       const toggleTokenBtn = document.getElementById("toggleTokenBtn");
@@ -777,16 +754,12 @@
           ntfyTestBtn.disabled = false;
           ntfyCopyBtn.disabled = false;
           ntfyDisableBtn.disabled = false;
-          ntfyQrImg.src = "/api/internal/ntfy-qr?v=" + Date.now();
-          ntfyQrWrap.style.display = "block";
         } else {
           ntfyPill.textContent = "Off";
           ntfyPill.className = "pill";
           ntfyTestBtn.disabled = true;
           ntfyCopyBtn.disabled = true;
           ntfyDisableBtn.disabled = true;
-          ntfyQrWrap.style.display = "none";
-          ntfyQrImg.removeAttribute("src");
         }
       }
 

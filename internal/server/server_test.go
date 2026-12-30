@@ -632,7 +632,7 @@ func TestNtfySetupAndTestEndpoints(t *testing.T) {
 	srv.pusher = pusher
 	h := srv.Handler()
 
-	// Test push and QR before topic is configured -> 400 / 404.
+	// Test push before topic is configured -> 400.
 	req := httptest.NewRequest(http.MethodPost, "/api/internal/ntfy-test", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Host = "127.0.0.1:8787"
@@ -641,15 +641,6 @@ func TestNtfySetupAndTestEndpoints(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 when ntfy topic empty, got %d %s", rr.Code, rr.Body.String())
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/api/internal/ntfy-qr", nil)
-	req.RemoteAddr = "127.0.0.1:12345"
-	req.Host = "127.0.0.1:8787"
-	rr = httptest.NewRecorder()
-	h.ServeHTTP(rr, req)
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for ntfy-qr when topic empty, got %d", rr.Code)
 	}
 
 	// Missing CSRF header -> 403.
@@ -703,21 +694,5 @@ func TestNtfySetupAndTestEndpoints(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK || pusher.clipCalls != 1 || pusher.lastTopic != "landrop-abc123" {
 		t.Fatalf("ntfy-test failed: %d calls=%d topic=%q %s", rr.Code, pusher.clipCalls, pusher.lastTopic, rr.Body.String())
-	}
-
-	// QR endpoint now returns a valid PNG image.
-	req = httptest.NewRequest(http.MethodGet, "/api/internal/ntfy-qr", nil)
-	req.RemoteAddr = "127.0.0.1:12345"
-	req.Host = "127.0.0.1:8787"
-	rr = httptest.NewRecorder()
-	h.ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("ntfy-qr failed: %d %s", rr.Code, rr.Body.String())
-	}
-	if ct := rr.Header().Get("Content-Type"); ct != "image/png" {
-		t.Fatalf("expected image/png Content-Type, got %q", ct)
-	}
-	if !bytes.HasPrefix(rr.Body.Bytes(), []byte{0x89, 'P', 'N', 'G'}) {
-		t.Fatalf("expected PNG magic bytes from ntfy-qr")
 	}
 }

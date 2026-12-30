@@ -131,7 +131,6 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("POST /api/internal/autostart", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalAutoStart))))
 	s.mux.Handle("POST /api/internal/ntfy", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfy))))
 	s.mux.Handle("POST /api/internal/ntfy-test", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalNtfyTest))))
-	s.mux.Handle("GET /api/internal/ntfy-qr", s.requireLocalhost(http.HandlerFunc(s.handleInternalNtfyQR)))
 
 	// Authenticated LAN endpoints.
 	s.mux.Handle("GET /inbox", s.requireAuth(http.HandlerFunc(s.handleInbox)))
@@ -757,34 +756,6 @@ func (s *Server) handleInternalNtfyTest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func (s *Server) handleInternalNtfyQR(w http.ResponseWriter, r *http.Request) {
-	s.cfgMu.RLock()
-	serverURL := strings.TrimSpace(s.cfg.NtfyServer)
-	topic := strings.TrimSpace(s.cfg.NtfyTopic)
-	s.cfgMu.RUnlock()
-
-	if topic == "" {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "ntfy topic not configured"})
-		return
-	}
-
-	baseServer := strings.TrimRight(serverURL, "/")
-	if baseServer == "" {
-		baseServer = config.DefaultNtfyServer
-	}
-	topicURL := fmt.Sprintf("%s/%s", baseServer, url.PathEscape(topic))
-	qrPNG, err := qrcode.Encode(topicURL, qrcode.Medium, 180)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate QR code"})
-		return
-	}
-
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(qrPNG)
 }
 
 func urlIfHTTP(s string) string {
