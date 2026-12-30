@@ -88,6 +88,8 @@ You don't need Shortcuts to use LanDrop — scanning the QR code for the **Mobil
    - **Add new field** → choose **File** (not Text) → Key: `file` → tap **File** value → choose **Repeat Item**
 7. Tap **Done**. Share any photo, video, or file from Photos/Files → **Send to PC**.
 
+> **Multiple PCs? Use one shortcut:** Add a **Dictionary** (one *Text* row per PC: Key = PC name, Text = its Upload URL `?token=...`) + **Choose from List** right above **Repeat with Each**, then set the URL in **Get Contents of URL** to **Chosen Item**. iOS shows an AirDrop-style picker for all your PCs (and to add a 3rd PC later, just add one Dictionary row).
+
 ### Shortcut 2: Receive from PC (PC → iPhone)
 
 1. Open **Shortcuts** → tap **+** → rename to **Receive from PC**.
