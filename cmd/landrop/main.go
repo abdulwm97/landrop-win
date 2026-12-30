@@ -179,8 +179,8 @@ func main() {
 		srv.QueueFiles(opts.sendPaths)
 	} else if !opts.noBrowser {
 		maybePromptFirewallSetup(cfg, cfgPath)
+		_ = winutil.OpenPathOrURL(fmt.Sprintf("http://127.0.0.1:%d/setup", cfg.Port))
 		if isFirstRun {
-			_ = winutil.OpenPathOrURL(fmt.Sprintf("http://127.0.0.1:%d/setup", cfg.Port))
 			cfg.FirstRunCompleted = true
 			_ = config.Save(cfgPath, cfg)
 		}

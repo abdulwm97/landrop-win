@@ -348,7 +348,7 @@ func SetAutoStart(enabled bool, exePath string) error {
 	if err != nil {
 		absExe = exePath
 	}
-	if err := k.SetStringValue(runValueName, fmt.Sprintf(`"%s"`, absExe)); err != nil {
+	if err := k.SetStringValue(runValueName, fmt.Sprintf(`"%s" --no-browser`, absExe)); err != nil {
 		return fmt.Errorf("set Run value: %w", err)
 	}
 	return nil
