@@ -9,41 +9,53 @@ import (
 	"math"
 )
 
-// TrayIconICO generates a crisp 32x32 32-bit BGRA Windows .ico with bidirectional arrows.
+// TrayIconICO generates a multi-size 32-bit BGRA Windows .ico containing crisp 16x16 and 32x32 icons.
 func TrayIconICO() []byte {
-	const size = 32
-	img := renderIcon(size)
+	sizes := []int{16, 32}
+	dibs := make([][]byte, len(sizes))
+	for i, sz := range sizes {
+		dibs[i] = buildIconDIB(renderIcon(sz), sz)
+	}
 
-	// BITMAPINFOHEADER (40 bytes) + XOR bitmap (32*32*4) + AND mask (32*4)
+	var buf bytes.Buffer
+	// ICONDIR (6 bytes)
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(0))          // reserved
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))          // type: icon
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(len(sizes))) // count
+
+	offset := uint32(6 + 16*len(sizes))
+	for i, sz := range sizes {
+		dibLen := uint32(len(dibs[i]))
+		buf.WriteByte(byte(sz))                               // width
+		buf.WriteByte(byte(sz))                               // height
+		buf.WriteByte(0)                                      // color count
+		buf.WriteByte(0)                                      // reserved
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(1))  // planes
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(32)) // bit count
+		_ = binary.Write(&buf, binary.LittleEndian, dibLen)
+		_ = binary.Write(&buf, binary.LittleEndian, offset)
+		offset += dibLen
+	}
+	for _, dib := range dibs {
+		buf.Write(dib)
+	}
+	return buf.Bytes()
+}
+
+func buildIconDIB(img *image.NRGBA, size int) []byte {
 	const headerSize = 40
 	xorSize := size * size * 4
 	andRowBytes := ((size + 31) / 32) * 4
 	andSize := andRowBytes * size
-	dibSize := headerSize + xorSize + andSize
 
 	var buf bytes.Buffer
-	// ICONDIR (6 bytes)
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(0)) // reserved
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(1)) // type: icon
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(1)) // count: 1
-
-	// ICONDIRENTRY (16 bytes)
-	buf.WriteByte(byte(size))                                 // width
-	buf.WriteByte(byte(size))                                 // height
-	buf.WriteByte(0)                                          // color count
-	buf.WriteByte(0)                                          // reserved
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))    // planes
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(32))   // bit count
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(dibSize))
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(6+16)) // image offset
-
 	// BITMAPINFOHEADER (40 bytes)
 	_ = binary.Write(&buf, binary.LittleEndian, uint32(headerSize))
 	_ = binary.Write(&buf, binary.LittleEndian, int32(size))
 	_ = binary.Write(&buf, binary.LittleEndian, int32(size*2)) // height doubled for XOR+AND
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))    // planes
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(32))   // bit count
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))    // BI_RGB
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))     // planes
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(32))    // bit count
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))     // BI_RGB
 	_ = binary.Write(&buf, binary.LittleEndian, uint32(xorSize+andSize))
 	_ = binary.Write(&buf, binary.LittleEndian, int32(0))
 	_ = binary.Write(&buf, binary.LittleEndian, int32(0))
@@ -71,13 +83,17 @@ func TrayIconICO() []byte {
 		}
 		buf.Write(row)
 	}
-
 	return buf.Bytes()
 }
 
 // AppIconPNG generates a 192x192 PNG icon for the iOS Web App Manifest / Home Screen.
 func AppIconPNG() []byte {
-	img := renderIcon(192)
+	return RenderIconPNG(192)
+}
+
+// RenderIconPNG renders the LanDrop icon at the requested square pixel size as PNG bytes.
+func RenderIconPNG(size int) []byte {
+	img := renderIcon(size)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, img)
 	return buf.Bytes()
@@ -86,37 +102,71 @@ func AppIconPNG() []byte {
 func renderIcon(size int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	fs := float64(size)
-	corner := fs * 0.24
+	corner := fs * 0.25
+	half := fs * 0.47
+	rimWidth := math.Max(1.0, fs*0.045)
 
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			px := float64(x) + 0.5
 			py := float64(y) + 0.5
 
-			// Rounded square SDF for smooth antialiased edges.
-			d := roundedRectSDF(px-fs/2, py-fs/2, fs*0.46, fs*0.46, corner)
+			// Rounded squircle SDF for crisp antialiased edges.
+			d := roundedRectSDF(px-fs/2, py-fs/2, half, half, corner)
 			alpha := clamp01(0.5 - d)
 			if alpha <= 0 {
 				continue
 			}
 
-			// Gradient background: sky cyan (#0ea5e9) -> royal blue (#2563eb).
-			t := clamp01((px + py) / (2 * fs))
-			r := lerp(14, 37, t)
-			g := lerp(165, 99, t)
-			b := lerp(233, 235, t)
+			// Vibrant diagonal gradient: electric cyan (#06b6d4) -> deep indigo (#4f46e5).
+			t := clamp01((px*0.55 + py*0.45) / fs)
+			r := lerp(6, 79, t)
+			g := lerp(182, 70, t)
+			b := lerp(212, 229, t)
 
-			// Draw crisp white bidirectional horizontal arrows.
+			// Subtle top-left gloss glow for depth at larger sizes.
+			distTL := math.Hypot(px/fs-0.25, py/fs-0.2)
+			glow := clamp01(1.0-distTL*1.6) * 0.18
+			r = lerp(r, 255, glow)
+			g = lerp(g, 255, glow)
+			b = lerp(b, 255, glow)
+
+			// Crisp luminous rim highlight so the icon pops on both dark and light Windows themes.
+			if d > -rimWidth && d <= 0.5 {
+				rim := clamp01(1.0-math.Abs(d+rimWidth*0.5)/(rimWidth*0.7)) * 0.42
+				r = lerp(r, 165, rim)
+				g = lerp(g, 243, rim)
+				b = lerp(b, 252, rim)
+			}
+
 			nx := px / fs
 			ny := py / fs
-			arrowA := arrowMask(nx, ny, true)
-			if arrowMask(nx, ny, false) > arrowA {
-				arrowA = arrowMask(nx, ny, false)
+
+			// Supersampled 2x2 antialiasing for bold bidirectional arrows.
+			upperA, lowerA := 0.0, 0.0
+			step := 0.25 / fs
+			for sy := -1; sy <= 1; sy += 2 {
+				for sx := -1; sx <= 1; sx += 2 {
+					ux := nx + float64(sx)*step
+					uy := ny + float64(sy)*step
+					upperA += arrowMask(ux, uy, true)
+					lowerA += arrowMask(ux, uy, false)
+				}
 			}
-			if arrowA > 0 {
-				r = lerp(r, 255, arrowA)
-				g = lerp(g, 255, arrowA)
-				b = lerp(b, 255, arrowA)
+			upperA /= 4.0
+			lowerA /= 4.0
+
+			// Upper right-pointing arrow in pure white (#ffffff).
+			if upperA > 0 {
+				r = lerp(r, 255, upperA)
+				g = lerp(g, 255, upperA)
+				b = lerp(b, 255, upperA)
+			}
+			// Lower left-pointing arrow in bright ice-cyan (#a5f3fc).
+			if lowerA > 0 {
+				r = lerp(r, 165, lowerA)
+				g = lerp(g, 243, lowerA)
+				b = lerp(b, 252, lowerA)
 			}
 
 			img.SetNRGBA(x, y, color.NRGBA{
@@ -131,21 +181,20 @@ func renderIcon(size int) *image.NRGBA {
 }
 
 func arrowMask(nx, ny float64, right bool) float64 {
-	// Upper arrow points right; lower arrow points left.
-	yCenter := 0.37
+	// Upper arrow points right; lower arrow points left. Bold strokes stay razor-sharp at 16x16.
+	yCenter := 0.34
 	if !right {
-		yCenter = 0.63
+		yCenter = 0.66
 		nx = 1.0 - nx
 	}
-	// Shaft: x in [0.23, 0.72], |y - yCenter| <= 0.055
-	inShaft := nx >= 0.23 && nx <= 0.70 && math.Abs(ny-yCenter) <= 0.055
-	if inShaft {
+	// Shaft
+	if nx >= 0.17 && nx <= 0.69 && math.Abs(ny-yCenter) <= 0.072 {
 		return 1.0
 	}
-	// Arrowhead triangle: tip at (0.79, yCenter), base at x=0.61, half-height=0.145
-	if nx >= 0.59 && nx <= 0.79 {
-		progress := (0.79 - nx) / (0.79 - 0.59)
-		halfH := progress * 0.145
+	// Arrowhead triangle
+	if nx >= 0.56 && nx <= 0.84 {
+		progress := (0.84 - nx) / (0.84 - 0.56)
+		halfH := progress * 0.195
 		if math.Abs(ny-yCenter) <= halfH {
 			return 1.0
 		}

@@ -216,7 +216,10 @@ func runNotifyLoop() {
 		return
 	}
 	wndTitle, _ := windows.UTF16PtrFromString("LanDropNotify")
-	hIcon, _, _ := procLoadIconW.Call(0, uintptr(idiApplication))
+	hIcon, _, _ := procLoadIconW.Call(hInst, 1)
+	if hIcon == 0 {
+		hIcon, _, _ = procLoadIconW.Call(0, uintptr(idiApplication))
+	}
 	notifyIcon = hIcon
 
 	wc := wndClassExW{
