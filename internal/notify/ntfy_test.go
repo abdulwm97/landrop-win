@@ -29,6 +29,7 @@ func TestNtfySendFilePush(t *testing.T) {
 		srv.URL,
 		"my secret/topic",
 		"ntfy-tok-123",
+		"Work-PC",
 		"report.pdf",
 		2048,
 		"http://192.168.1.10:8787/api/download/abc?token=xyz",
@@ -43,7 +44,7 @@ func TestNtfySendFilePush(t *testing.T) {
 	if gotPath != "/my%20secret%2Ftopic" {
 		t.Fatalf("unexpected escaped path: %q", gotPath)
 	}
-	if gotTitle != "LanDrop: report.pdf" {
+	if gotTitle != "LanDrop (Work-PC): report.pdf" {
 		t.Fatalf("unexpected Title: %q", gotTitle)
 	}
 	if gotClick != "http://192.168.1.10:8787/api/download/abc?token=xyz" {
@@ -67,14 +68,14 @@ func TestNtfyNon2xxReturnsError(t *testing.T) {
 	defer srv.Close()
 
 	client := NewNtfyClient()
-	if err := client.SendClipboardPush(srv.URL, "topic", "", "hello", "http://192.168.1.10:8787/inbox"); err == nil {
+	if err := client.SendClipboardPush(srv.URL, "topic", "", "Work-PC", "hello", "http://192.168.1.10:8787/inbox"); err == nil {
 		t.Fatalf("expected error on 500 status")
 	}
 }
 
 func TestNtfySkipsEmptyTopic(t *testing.T) {
 	client := NewNtfyClient()
-	if err := client.SendFilePush("http://127.0.0.1:1", "", "", "a.txt", 10, "", ""); err != nil {
+	if err := client.SendFilePush("http://127.0.0.1:1", "", "", "Work-PC", "a.txt", 10, "", ""); err != nil {
 		t.Fatalf("expected nil when topic is empty, got %v", err)
 	}
 }

@@ -43,8 +43,8 @@ type Notifier interface {
 
 // Pusher abstracts optional ntfy push notifications.
 type Pusher interface {
-	SendFilePush(serverURL, topic, token, filename string, size int64, downloadURL, inboxURL string) error
-	SendClipboardPush(serverURL, topic, token, text, inboxURL string) error
+	SendFilePush(serverURL, topic, token, deviceName, filename string, size int64, downloadURL, inboxURL string) error
+	SendClipboardPush(serverURL, topic, token, deviceName, text, inboxURL string) error
 }
 
 // SystemControl abstracts host OS integration actions for the localhost-only /setup page.
@@ -121,7 +121,7 @@ func (s *Server) registerRoutes() {
 
 	// Localhost-only pairing & internal IPC endpoints.
 	s.mux.Handle("GET /setup", s.requireLocalhost(http.HandlerFunc(s.handleSetup)))
-	s.mux.Handle("GET /api/internal/status", s.requireLocalhost(http.HandlerFunc(s.handleInternalStatus)))
+	s.mux.Handle("GET /api/internal/status", s.requireLocalhost(s.requireAuth(http.HandlerFunc(s.handleInternalStatus))))
 	s.mux.Handle("POST /api/internal/queue", s.requireLocalhost(s.requireAuth(http.HandlerFunc(s.handleInternalQueue))))
 	s.mux.Handle("GET /api/internal/setup-state", s.requireLocalhost(http.HandlerFunc(s.handleSetupState)))
 	s.mux.Handle("POST /api/internal/firewall", s.requireLocalhost(s.requireSetupCSRF(http.HandlerFunc(s.handleInternalFirewall))))
@@ -159,6 +159,7 @@ func (s *Server) QueueFiles(paths []string) ([]queue.Item, []string) {
 	ntfyServer := s.cfg.NtfyServer
 	ntfyTopic := strings.TrimSpace(s.cfg.NtfyTopic)
 	ntfyToken := s.cfg.NtfyToken
+	deviceName := s.displayDeviceNameLocked()
 	s.cfgMu.RUnlock()
 
 	for _, p := range paths {
@@ -181,6 +182,7 @@ func (s *Server) QueueFiles(paths []string) ([]queue.Item, []string) {
 					ntfyServer,
 					ntfyTopic,
 					ntfyToken,
+					deviceName,
 					it.Name,
 					it.Size,
 					dlURL,
@@ -313,10 +315,15 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.cfgMu.RLock()
+	deviceName := s.displayDeviceNameLocked()
+	s.cfgMu.RUnlock()
+
 	data := struct {
 		LANIP      string
 		Port       int
 		Token      string
+		DeviceName string
 		BaseURL    string
 		InboxURL   string
 		ReceiveDir string
@@ -326,6 +333,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		LANIP:      lanIP,
 		Port:       s.cfg.Port,
 		Token:      s.cfg.Token,
+		DeviceName: deviceName,
 		BaseURL:    baseURL,
 		InboxURL:   inboxURL,
 		ReceiveDir: s.cfg.ReceiveDir,
@@ -342,10 +350,18 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
+	s.cfgMu.RLock()
+	deviceName := s.displayDeviceNameLocked()
+	s.cfgMu.RUnlock()
+
 	data := struct {
-		Token string
+		Token      string
+		DeviceName string
+		ShortName  string
 	}{
-		Token: s.cfg.Token,
+		Token:      s.cfg.Token,
+		DeviceName: deviceName,
+		ShortName:  shortAppName(deviceName),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -356,16 +372,51 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
-	data := struct {
-		Token string
-	}{
-		Token: url.QueryEscape(s.cfg.Token),
+	s.cfgMu.RLock()
+	deviceName := s.displayDeviceNameLocked()
+	s.cfgMu.RUnlock()
+
+	tok := url.QueryEscape(s.cfg.Token)
+	manifest := map[string]any{
+		"name":             fmt.Sprintf("LanDrop (%s)", deviceName),
+		"short_name":       shortAppName(deviceName),
+		"description":      fmt.Sprintf("Two-way LAN file, link, and clipboard transfer with %s.", deviceName),
+		"start_url":        "/inbox?token=" + tok,
+		"scope":            "/",
+		"display":          "standalone",
+		"background_color": "#0b0f19",
+		"theme_color":      "#0b0f19",
+		"icons": []map[string]string{
+			{
+				"src":   "/icon.png?token=" + tok,
+				"sizes": "192x192",
+				"type":  "image/png",
+			},
+		},
 	}
 	w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := web.ManifestTemplate().Execute(w, data); err != nil {
-		http.Error(w, "template error", http.StatusInternalServerError)
+	_ = json.NewEncoder(w).Encode(manifest)
+}
+
+func (s *Server) displayDeviceNameLocked() string {
+	dn := strings.TrimSpace(s.cfg.DeviceName)
+	if dn == "" {
+		return "Windows PC"
 	}
+	return dn
+}
+
+func shortAppName(deviceName string) string {
+	dn := strings.TrimSpace(deviceName)
+	if dn == "" {
+		return "LanDrop"
+	}
+	runes := []rune(dn)
+	if len(runes) > 12 {
+		return string(runes[:12])
+	}
+	return dn
 }
 
 func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {
@@ -526,10 +577,15 @@ func readClipboardBody(r *http.Request) (string, error) {
 }
 
 func (s *Server) handleInternalStatus(w http.ResponseWriter, r *http.Request) {
+	s.cfgMu.RLock()
+	deviceName := s.displayDeviceNameLocked()
+	s.cfgMu.RUnlock()
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"port":   s.cfg.Port,
-		"lan_ip": s.lanIPFunc(),
+		"status":      "ok",
+		"port":        s.cfg.Port,
+		"lan_ip":      s.lanIPFunc(),
+		"device_name": deviceName,
 	})
 }
 
@@ -575,6 +631,7 @@ func (s *Server) handleSetupState(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.RLock()
 	ntfyTopic := s.cfg.NtfyTopic
 	ntfyServer := s.cfg.NtfyServer
+	deviceName := s.displayDeviceNameLocked()
 	s.cfgMu.RUnlock()
 
 	w.Header().Set("Cache-Control", "no-store")
@@ -582,6 +639,7 @@ func (s *Server) handleSetupState(w http.ResponseWriter, r *http.Request) {
 		"status":             "ok",
 		"lan_ip":             s.lanIPFunc(),
 		"port":               s.cfg.Port,
+		"device_name":        deviceName,
 		"firewall_enabled":   fw.RuleEnabled,
 		"network_category":   fw.NetworkCategory,
 		"send_to_installed":  sendTo,
@@ -741,6 +799,7 @@ func (s *Server) handleInternalNtfyTest(w http.ResponseWriter, r *http.Request) 
 	serverURL := s.cfg.NtfyServer
 	topic := strings.TrimSpace(s.cfg.NtfyTopic)
 	token := s.cfg.NtfyToken
+	deviceName := s.displayDeviceNameLocked()
 	s.cfgMu.RUnlock()
 
 	if topic == "" {
@@ -751,7 +810,7 @@ func (s *Server) handleInternalNtfyTest(w http.ResponseWriter, r *http.Request) 
 	lanIP := s.lanIPFunc()
 	inboxURL := fmt.Sprintf("http://%s:%d/inbox?token=%s", lanIP, s.cfg.Port, url.QueryEscape(s.cfg.Token))
 	msg := "LanDrop push notifications are working! Right-click any file on Windows to send it straight to your iPhone."
-	if err := s.pusher.SendClipboardPush(serverURL, topic, token, msg, inboxURL); err != nil {
+	if err := s.pusher.SendClipboardPush(serverURL, topic, token, deviceName, msg, inboxURL); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}

@@ -39,6 +39,10 @@ func Run(opts Options) {
 		systray.SetTitle("LanDrop")
 
 		statusText := func() string {
+			dn := strings.TrimSpace(opts.Config.DeviceName)
+			if dn != "" {
+				return fmt.Sprintf("LanDrop (%s) — http://%s:%d", dn, opts.LANIPFunc(), opts.Config.Port)
+			}
 			return fmt.Sprintf("LanDrop — http://%s:%d", opts.LANIPFunc(), opts.Config.Port)
 		}
 		systray.SetTooltip(statusText())
@@ -220,6 +224,7 @@ func handlePushClipboard(opts Options) {
 			opts.Config.NtfyServer,
 			opts.Config.NtfyTopic,
 			opts.Config.NtfyToken,
+			opts.Config.DeviceName,
 			text,
 			inboxURL,
 		); err != nil {

@@ -24,7 +24,7 @@ func NewNtfyClient() *NtfyClient {
 }
 
 // SendFilePush notifies the configured ntfy topic with a direct download URL for a staged file.
-func (c *NtfyClient) SendFilePush(serverURL, topic, token, filename string, size int64, downloadURL, inboxURL string) error {
+func (c *NtfyClient) SendFilePush(serverURL, topic, token, deviceName, filename string, size int64, downloadURL, inboxURL string) error {
 	topic = strings.TrimSpace(topic)
 	if topic == "" {
 		return nil
@@ -34,12 +34,17 @@ func (c *NtfyClient) SendFilePush(serverURL, topic, token, filename string, size
 		return err
 	}
 
+	title := "LanDrop: " + sanitizeHeaderValue(filename)
+	if dn := sanitizeHeaderValue(deviceName); dn != "" {
+		title = fmt.Sprintf("LanDrop (%s): %s", dn, sanitizeHeaderValue(filename))
+	}
+
 	body := fmt.Sprintf("%s (%s) — tap to download over Wi-Fi", filename, humanBytes(size))
 	req, err := http.NewRequest(http.MethodPost, endpoint, strings.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("create ntfy request: %w", err)
 	}
-	req.Header.Set("Title", "LanDrop: "+sanitizeHeaderValue(filename))
+	req.Header.Set("Title", title)
 	req.Header.Set("Tags", "inbox_tray")
 	if downloadURL != "" {
 		req.Header.Set("Click", downloadURL)
@@ -57,7 +62,7 @@ func (c *NtfyClient) SendFilePush(serverURL, topic, token, filename string, size
 }
 
 // SendClipboardPush notifies the configured ntfy topic about updated PC clipboard text.
-func (c *NtfyClient) SendClipboardPush(serverURL, topic, token, text, inboxURL string) error {
+func (c *NtfyClient) SendClipboardPush(serverURL, topic, token, deviceName, text, inboxURL string) error {
 	topic = strings.TrimSpace(topic)
 	if topic == "" {
 		return nil
@@ -75,11 +80,16 @@ func (c *NtfyClient) SendClipboardPush(serverURL, topic, token, text, inboxURL s
 		preview = "Clipboard updated on PC"
 	}
 
+	title := "LanDrop Clipboard"
+	if dn := sanitizeHeaderValue(deviceName); dn != "" {
+		title = fmt.Sprintf("LanDrop (%s) Clipboard", dn)
+	}
+
 	req, err := http.NewRequest(http.MethodPost, endpoint, strings.NewReader(preview))
 	if err != nil {
 		return fmt.Errorf("create ntfy request: %w", err)
 	}
-	req.Header.Set("Title", "LanDrop Clipboard")
+	req.Header.Set("Title", title)
 	req.Header.Set("Tags", "clipboard")
 	if inboxURL != "" {
 		req.Header.Set("Click", inboxURL)

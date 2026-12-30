@@ -405,7 +405,7 @@
           <p class="subtitle">Localhost-only pairing page &mdash; never accessible from the network</p>
         </div>
       </div>
-      <span class="pill ok">Listening on {{.LANIP}}:{{.Port}}</span>
+      <span class="pill ok">{{.DeviceName}} &bull; {{.LANIP}}:{{.Port}}</span>
     </header>
 
     {{if eq .LANIP "127.0.0.1"}}

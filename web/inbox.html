@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="LanDrop">
+  <meta name="apple-mobile-web-app-title" content="{{.ShortName}}">
   <meta name="theme-color" content="#0b0f19">
-  <title>LanDrop — Mobile Inbox</title>
+  <title>LanDrop — {{.DeviceName}}</title>
   <link rel="manifest" href="/manifest.json?token={{.Token}}">
   <link rel="apple-touch-icon" href="/icon.png?token={{.Token}}">
   <style>
@@ -275,7 +275,7 @@
         <div class="logo">LD</div>
         <div>
           <h1>LanDrop</h1>
-          <div class="sub"><span id="statusDot" class="dot"></span><span id="statusText">Connected on LAN</span></div>
+          <div class="sub"><span id="statusDot" class="dot"></span><span id="statusText">{{.DeviceName}} &bull; Connected on LAN</span></div>
         </div>
       </div>
       <button class="btn-sm" id="refreshAllBtn" type="button">Refresh</button>
@@ -283,7 +283,7 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>From PC</h2>
+        <h2>From {{.DeviceName}}</h2>
         <span class="badge" id="fileCount">0 files</span>
       </div>
       <div id="fileList" class="file-list">
@@ -293,7 +293,7 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>PC Clipboard <span class="badge" style="margin-left:6px">Live</span><span id="clipUpdated" class="clip-updated"></span></h2>
+        <h2>{{.DeviceName}} Clipboard <span class="badge" style="margin-left:6px">Live</span><span id="clipUpdated" class="clip-updated"></span></h2>
         <button class="btn-sm" id="refreshClipBtn" type="button">Refresh</button>
       </div>
       <div id="clipBox" class="clip-box">Loading clipboard...</div>
@@ -304,7 +304,7 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>Send to PC</h2>
+        <h2>Send to {{.DeviceName}}</h2>
         <span class="badge">Upload or Clipboard</span>
       </div>
       <label class="upload-label" for="fileInput">
@@ -327,6 +327,7 @@
   <script>
     (function () {
       const TOKEN = {{.Token}};
+      const DEVICE_NAME = {{.DeviceName}};
       let currentClipText = null;
       let toastTimer = null;
 
@@ -358,7 +359,7 @@
       function setOnline(online) {
         if (online) {
           statusDot.className = "dot";
-          statusText.textContent = "Connected on LAN";
+          statusText.textContent = DEVICE_NAME + " • Connected on LAN";
         } else {
           statusDot.className = "dot offline";
           statusText.textContent = "Reconnecting...";

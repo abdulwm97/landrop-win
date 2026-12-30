@@ -127,6 +127,43 @@ func TestDefaultReceiveDirIsDownloads(t *testing.T) {
 	}
 }
 
+func TestDeviceNameDefaultsAndPersistence(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+
+	cfg, _, err := LoadOrCreate(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadOrCreate failed: %v", err)
+	}
+	if cfg.DeviceName == "" {
+		t.Fatalf("expected non-empty default DeviceName")
+	}
+
+	cfg.DeviceName = "Office-PC"
+	if err := Save(cfgPath, cfg); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	reloaded, _, err := LoadOrCreate(cfgPath)
+	if err != nil {
+		t.Fatalf("reload failed: %v", err)
+	}
+	if reloaded.DeviceName != "Office-PC" {
+		t.Fatalf("expected preserved DeviceName Office-PC, got %q", reloaded.DeviceName)
+	}
+
+	// Empty device_name in file gets backfilled automatically.
+	if err := os.WriteFile(cfgPath, []byte(`{"port":8787,"token":"abc","device_name":"","receive_dir":"`+filepath.ToSlash(dir)+`","expiry_hours":24,"ntfy_server":"https://ntfy.sh"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backfilled, _, err := LoadOrCreate(cfgPath)
+	if err != nil {
+		t.Fatalf("backfill LoadOrCreate failed: %v", err)
+	}
+	if backfilled.DeviceName == "" {
+		t.Fatalf("expected backfilled DeviceName")
+	}
+}
+
 func TestResolveConfigPathCustom(t *testing.T) {
 	dir := t.TempDir()
 	custom := filepath.Join(dir, "custom.json")

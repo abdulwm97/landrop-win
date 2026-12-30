@@ -117,8 +117,8 @@ func main() {
 
 	_ = notify.EnsureAUMID()
 
-	// Single-instance IPC check: forward --send files or open /setup if already running.
-	if isInstanceRunning(cfg.Port) {
+	// Single-instance IPC check: authenticated with this user's token so Fast User Switching never hijacks another user's instance.
+	if isInstanceRunning(cfg.Port, cfg.Token) {
 		if len(opts.sendPaths) > 0 {
 			if err := forwardQueueToRunning(cfg.Port, cfg.Token, opts.sendPaths); err != nil {
 				fatalError("Failed to queue files in running LanDrop instance: " + err.Error())
@@ -157,10 +157,14 @@ func main() {
 		IconPNG:    tray.AppIconPNG(),
 	})
 
-	addr := fmt.Sprintf("0.0.0.0:%d", cfg.Port)
-	ln, err := net.Listen("tcp", addr)
+	ln, boundPort, err := bindAvailablePort(cfg.Port)
 	if err != nil {
-		fatalError(fmt.Sprintf("Port %d is unavailable: %v", cfg.Port, err))
+		fatalError(fmt.Sprintf("No available port starting at %d: %v", cfg.Port, err))
+	}
+	if boundPort != cfg.Port {
+		cfg.Port = boundPort
+		cfg.FirewallPrompted = false
+		_ = config.Save(cfgPath, cfg)
 	}
 
 	httpServer := &http.Server{
@@ -201,9 +205,33 @@ func main() {
 	})
 }
 
-func isInstanceRunning(port int) bool {
+func bindAvailablePort(startPort int) (net.Listener, int, error) {
+	if startPort < 1 || startPort > 65535 {
+		startPort = config.DefaultPort
+	}
+	var lastErr error
+	maxPort := startPort + 20
+	if maxPort > 65535 {
+		maxPort = 65535
+	}
+	for p := startPort; p <= maxPort; p++ {
+		ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", p))
+		if err == nil {
+			return ln, p, nil
+		}
+		lastErr = err
+	}
+	return nil, 0, lastErr
+}
+
+func isInstanceRunning(port int, token string) bool {
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/internal/status", port), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	client := &http.Client{Timeout: 500 * time.Millisecond}
-	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/internal/status", port))
+	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}

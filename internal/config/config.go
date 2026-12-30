@@ -23,6 +23,7 @@ const (
 type Config struct {
 	Port              int    `json:"port"`
 	Token             string `json:"token"`
+	DeviceName        string `json:"device_name"`
 	ReceiveDir        string `json:"receive_dir"`
 	ExpiryHours       int    `json:"expiry_hours"`
 	NtfyTopic         string `json:"ntfy_topic"`
@@ -30,6 +31,19 @@ type Config struct {
 	NtfyToken         string `json:"ntfy_token,omitempty"`
 	FirstRunCompleted bool   `json:"first_run_completed"`
 	FirewallPrompted  bool   `json:"firewall_prompted"`
+}
+
+// DefaultDeviceName returns the PC hostname, falling back to "Windows PC".
+func DefaultDeviceName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return "Windows PC"
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "Windows PC"
+	}
+	return name
 }
 
 // GenerateToken returns a cryptographically random 32-byte hex string (64 chars).
@@ -97,6 +111,7 @@ func LoadOrCreate(configPath string) (*Config, bool, error) {
 		cfg := &Config{
 			Port:              DefaultPort,
 			Token:             token,
+			DeviceName:        DefaultDeviceName(),
 			ReceiveDir:        DefaultReceiveDir(),
 			ExpiryHours:       DefaultExpiryHours,
 			NtfyTopic:         "",
@@ -134,6 +149,10 @@ func LoadOrCreate(configPath string) (*Config, bool, error) {
 			return nil, false, err
 		}
 		cfg.Token = token
+		dirty = true
+	}
+	if strings.TrimSpace(cfg.DeviceName) == "" {
+		cfg.DeviceName = DefaultDeviceName()
 		dirty = true
 	}
 	if strings.TrimSpace(cfg.ReceiveDir) == "" {

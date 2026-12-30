@@ -94,12 +94,12 @@ type fakePusher struct {
 	lastText  string
 }
 
-func (p *fakePusher) SendFilePush(_, topic, _, _ string, _ int64, _, _ string) error {
+func (p *fakePusher) SendFilePush(_, topic, _, _, _ string, _ int64, _, _ string) error {
 	p.fileCalls++
 	p.lastTopic = topic
 	return nil
 }
-func (p *fakePusher) SendClipboardPush(_, topic, _, text, _ string) error {
+func (p *fakePusher) SendClipboardPush(_, topic, _, _, text, _ string) error {
 	p.clipCalls++
 	p.lastTopic = topic
 	p.lastText = text
@@ -116,6 +116,7 @@ func newTestServer(t *testing.T) (*Server, *config.Config, *memClipboard, *fakeN
 	cfg := &config.Config{
 		Port:        8787,
 		Token:       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		DeviceName:  "Home-Desktop",
 		ReceiveDir:  receiveDir,
 		ExpiryHours: 24,
 	}
@@ -491,8 +492,11 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	if !strings.Contains(setupHTML, "Allow on Private Network") || !strings.Contains(setupHTML, `<details class="advanced">`) {
 		t.Fatalf("expected 2-step setup controls and collapsed advanced section in /setup HTML")
 	}
+	if !strings.Contains(setupHTML, "Home-Desktop") {
+		t.Fatalf("expected device_name Home-Desktop in /setup HTML")
+	}
 
-	// Inbox page with valid Bearer token must embed JS-quoted token cleanly (no double-quoting).
+	// Inbox page with valid Bearer token must embed JS-quoted token cleanly (no double-quoting) and show device_name.
 	req = httptest.NewRequest(http.MethodGet, "/inbox", nil)
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
 	rr = httptest.NewRecorder()
@@ -505,8 +509,64 @@ func TestInboxAndSetupHTMLRendering(t *testing.T) {
 	if !strings.Contains(inboxHTML, wantTokenLine) {
 		t.Fatalf("expected %s in /inbox HTML", wantTokenLine)
 	}
+	if !strings.Contains(inboxHTML, "Home-Desktop") {
+		t.Fatalf("expected device_name Home-Desktop in /inbox HTML")
+	}
 	if strings.Contains(inboxHTML, `\"`+cfg.Token) {
 		t.Fatalf("token was double-quoted in /inbox HTML")
+	}
+
+	// Manifest JSON must be valid and include device_name.
+	req = httptest.NewRequest(http.MethodGet, "/manifest.json", nil)
+	req.Header.Set("Authorization", "Bearer "+cfg.Token)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /manifest.json failed: %d", rr.Code)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &manifest); err != nil {
+		t.Fatalf("invalid manifest JSON: %v", err)
+	}
+	if manifest["name"] != "LanDrop (Home-Desktop)" || manifest["short_name"] != "Home-Desktop" {
+		t.Fatalf("unexpected manifest names: %+v", manifest)
+	}
+}
+
+func TestInternalStatusRequiresAuth(t *testing.T) {
+	srv, cfg, _, _, _ := newTestServer(t)
+	h := srv.Handler()
+
+	// Unauthenticated /api/internal/status from loopback -> 401 (shared-PC isolation).
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/status", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated /api/internal/status, got %d", rr.Code)
+	}
+
+	// Wrong token -> 401.
+	req = httptest.NewRequest(http.MethodGet, "/api/internal/status", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("Authorization", "Bearer other-user-token")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong token on /api/internal/status, got %d", rr.Code)
+	}
+
+	// Valid token -> 200 with device_name.
+	req = httptest.NewRequest(http.MethodGet, "/api/internal/status", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("Authorization", "Bearer "+cfg.Token)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"device_name":"Home-Desktop"`) {
+		t.Fatalf("expected 200 with device_name, got %d %s", rr.Code, rr.Body.String())
 	}
 }
 
